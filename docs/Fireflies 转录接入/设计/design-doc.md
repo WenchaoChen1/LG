@@ -1282,7 +1282,7 @@ Failed / Disconnected --Link 成功 或 Sync 成功--> Connected
 `Raw transcript` 进入详情页，展示带时间戳与说话人的完整逐字稿。
 
 - **页头**：标题 + `Raw verbatim transcript — unclassified and unmodified · captured <created_at>`（不显示字数）；公司端与管理端共用原文页与这句固定文案（开发设计 PG-03）
-- **信息卡**：Date / Time / Duration / Participants，与列表同源
+- **信息卡**：Date / Time / Duration / Participants，与列表同源；下一行 Invitation emails 列全部受邀邮箱（逗号分隔，没有时不显示）
 - **正文**：用 `text`；时间戳按 `start_time` 折算成 **`[hh:mm:ss]`**（如 `[00:00:04]`），与传给大模型的转录同一格式（6.3）；说话人用 `speaker_name`，**照原样显示**、不替换成注册表姓名；无页尾
 
 > **长会议**：接口支持按 `sentence_order` 区间取，这是**加载批次、不是分页**：首批显示后前端在后台连续取完全篇（每批 500 句），整篇直接渲染、不用虚拟滚动，保证 Ctrl+F 覆盖全篇（开发设计 7 #Q29）。

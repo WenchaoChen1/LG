@@ -580,7 +580,7 @@ Java 的 4 项 `cio.fireflies.sync.*` 漏配时用上表默认值；它们与 `c
 | API-14 | DELETE `/expertise-tags/{id}` | 删除：预置的、名册任一版本用过的、被未处理专家标记引用的拒绝 | — | — | J5 删；J4、P5 读 | PGM / SA | PG-01c2 | 新增，见 3.6 |
 | API-15 | GET `/meetings` | Raw Data 列表：服务端过滤后分页，默认会议时间倒序 | `keyword`（会议 id、标题、参会人）、`dateFrom`、`dateTo`（按会议日期，7 #Q25f）、`participants[]`（按显示名匹配出席记录姓名，或按邮箱匹配受邀邮箱）、`validity`（全部 / 只看 Invalid / 隐藏 Invalid）、`sort`（`firefliesId` / `title` / `date` / `time`（按一天中的时刻）/ `duration` / `participants`（按显示名串）/ `ingestedAt`，加 `,asc` / `,desc`；空值排最后，同值按 `firefliesId`）、`page`、`size`、`organizationId?`（7 #Q20） | `content[{id, firefliesId, title, startedAt, durationMinutes, participantNames, ingestedAt, invalid}]`（`participantNames` 取出席记录姓名，没有出席记录的回退受邀邮箱，9.3.3）、`totalElements` | J2 读；P1 `identification_result` 读 | PGM / SA：本租户；公司端：会议所属租户是会话机构或其上级（7 #Q52）、本人邮箱在 `participants` 中 | PG-01d | 新增，见 3.6 |
 | API-16 | GET `/meetings/participant-options` | 参会人筛选项：调用者看得到的会议里参会人显示名去重（口径同 `participantNames`） | `organizationId?` | `[{value, label}]` | J2 读 | 同 API-15 | PG-01d | 新增，见 3.6 |
-| API-17 | GET `/meetings/{id}` | 原文页页头 | — | `organizationId`、`title`、`startedAt`、`durationMinutes`、`participantNames`、`capturedAt` | J2 读 | PGM / SA：按会议所属租户执行，只校验角色（7 #Q17）；公司端：会议所属租户是会话机构或其上级（7 #Q52）且本人邮箱在 `participants` 中 | PG-03 | 新增，见 3.6 |
+| API-17 | GET `/meetings/{id}` | 原文页页头 | — | `organizationId`、`title`、`startedAt`、`durationMinutes`、`participantNames`、`invitedEmails`（受邀邮箱，去空、按出现顺序去重）、`capturedAt` | J2 读 | PGM / SA：按会议所属租户执行，只校验角色（7 #Q17）；公司端：会议所属租户是会话机构或其上级（7 #Q52）且本人邮箱在 `participants` 中 | PG-03 | 新增，见 3.6 |
 | API-18 | GET `/meetings/{id}/sentences` | 逐句分批（首批显示后前端在后台连续取完全篇，每批 500 句，7 #Q29） | `fromOrder`、`limit` | `[{order, speakerName, startTime, text}]`、`hasMore` | J3 读 | 同 API-17 | PG-03 | 新增，见 3.6 |
 | API-19 | GET `/api/web/users/current` | 现有接口，`AuthenticatedUserDto` 加 PGM / SA 布尔字段 `pgmOrSuperAdmin`（与 `superAdmin` 分开） | — | 新增字段 | 现有 | 登录 | PG-01、PG-05（标志位）；Python（判定 PGM / SA） | 改造（第八章 #22），见 3.6 |
 | API-41 | GET `/cheat-sheets/name-check` | 姓名查重（7 #Q46）：按 API-06 的同一规则（忽略大小写）看租户内是否已有此姓名，给出保存时会用的姓名；只作提示，以保存时为准 | `name`、`organizationId?` 或 `sourceMeetingId?`（会议页由会议推出租户） | `exists`、`availableName`（不重名即原名，重名为加后缀后的姓名） | J4 读；J2 读（推租户） | PGM / SA | PG-01c1（新增）、PG-02a、PG-02c（姓名失焦） | 新增，见 3.6 |
@@ -1107,6 +1107,7 @@ PG-03                                    PG-04
 ├───────────────────────────────┤      ├───────────────────────────────┤
 │ Date … Time … Duration …      │
 │ Participants …                │      │ 版本表：Name │ Email(s) │ Role │
+│ Invitation emails …           │      │                               │
 │ Full Transcript               │      │ Organization │ Expertise tags │
 │ [00:00:04] Speaker: text      │      │ Area of expertise │ Validity   │
 │ …（整篇渲染，后台续加载）       │      │ period │ Updated by           │
@@ -1118,7 +1119,7 @@ PG-03                                    PG-04
 | 区域 | 组件 | 说明 |
 |---|---|---|
 | PG-03 页头 | 文本 | 标题下一行「Raw verbatim transcript — unclassified and unmodified · captured <created_at>」（设计 9.3.5） |
-| PG-03 信息卡 | 描述列表 | Participants 用出席记录姓名，没有则回退受邀邮箱 |
+| PG-03 信息卡 | 描述列表 | Participants 用出席记录姓名，没有则回退受邀邮箱；下一行 Invitation emails 列全部受邀邮箱（逗号分隔，没有时不显示这一行） |
 | PG-03 正文 | 逐行直接渲染（不用虚拟滚动，保证浏览器 Ctrl+F、复制、打印覆盖全篇，7 #Q29） | 每行 `[hh:mm:ss] speaker_name: text`，说话人照原样显示；首批到达即显示，其余批次在后台连续加载，期间底部显示 `Spin` 与「Loading the rest of the transcript…」（此时 Ctrl+F 只覆盖已加载部分）；某批失败即停并显示 Retry |
 | PG-04 表格 | antd `Table`（不分页） | 按 `updated_at`、`id` 倒序（同 API-09）；每行一个完整快照（设计 9.7.6，含 Area of expertise 与全部标签）；Updated by 显示操作人与日期（会议页登记的也是实际操作人，系统用户为 `System`） |
 
