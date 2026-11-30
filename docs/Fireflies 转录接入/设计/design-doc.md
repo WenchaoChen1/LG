@@ -1322,7 +1322,7 @@ Failed / Disconnected --Link 成功 或 Sync 成功--> Connected
 | Time | **单列合并** `Jul 15, 2026 · 10:00 AM` |
 | AI Meeting Type | 蓝色标签；`Unknown` 灰色 |
 | Companies | 已采纳的公司名，逗号分隔；宽度不够用 `...` 截断 |
-| Status | `Passed` 绿 / `Pending` 红，不旁注原因（9.4.2） |
+| Status | `Passed` 绿 / `Pending` 琥珀色（同设计稿：金棕字、浅米底），不旁注原因（9.4.2） |
 | 行末 | `Review` 链接 |
 
 会议名与 `Review` 都进该会议详情页（9.5）。
@@ -1358,7 +1358,7 @@ Failed / Disconnected --Link 成功 或 Sync 成功--> Connected
 | Date | `started_at`，日期 + 时间合并 |
 | Duration | 取整到分钟 |
 | Fireflies ID | `fireflies_id` |
-| Scrub Status | ✓ `Passed`（绿）/ ◷ `Pending`（红），不旁注原因；Pending 会议有跨公司内容时徽章后带问号图标，悬停显示 `Cross-Company content needs review.`（白底说明框，同列表 Status 的悬停；其他 Pending 情况不加，开发设计 7 #Q78）；下方不列子原因，靠参会人红点、`Please complete` 等就地提示；状态旁另按 `extraction_status` 显示 `Extracting…` / `Extraction failed` |
+| Scrub Status | ✓ `Passed`（绿）/ ◷ `Pending`（琥珀色，同 9.4 列表），不旁注原因；Pending 会议有跨公司内容时徽章后带问号图标，悬停显示 `Cross-Company content needs review.`（白底说明框，同列表 Status 的悬停；其他 Pending 情况不加，开发设计 7 #Q78）；下方不列子原因，靠参会人红点、`Please complete` 等就地提示；状态旁另按 `extraction_status` 显示 `Extracting…` / `Extraction failed` |
 | AI Meeting Type | 当前值标签 + 下拉，切换时标签实时更新（9.5.2） |
 | Company | 已采纳公司的标签 + 识别依据（9.5.3） |
 | Portfolio | 多选标记；GS → 创始人只读显示公司所属 Portfolio（9.5.4） |
