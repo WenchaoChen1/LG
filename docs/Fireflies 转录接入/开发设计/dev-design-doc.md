@@ -910,7 +910,7 @@ Python：`{success:false, code, message, data}`，HTTP 200；五位数，同 fin
 | 跨公司 / 证词：时间范围 | 工具栏 | 管理端；公司端不显示（7 #Q57） | 按会议日期区间 | API-30 | 否 | — |
 | 跨公司 / 证词：分页 | 列表下方 | — | 同第 5 节开头（7 #Q43） | API-30 | 否 | — |
 | 跨公司 / 证词：会议名 | 卡片 | `canOpen`（PGM / SA）可点，PM 为纯文字；公司端不显示会议 | 跳 PG-02 | — | — | — |
-| Play candidate 开关 | 每条内容旁 | `canTogglePlaybook`（PGM / SA）可切换；PM 只读显示；公司端不显示 | 切换即提交 | API-31（`inPlaybook`） | 否 | 失败还原并提示 |
+| Play candidate 开关 | — | 暂不显示（还没有业务作用，7 #Q8）；切换能力留在取数 hook，API-31 与 `canTogglePlaybook` 照常返回 | — | API-31（`inPlaybook`） | 否 | — |
 
 ### 4.10 按钮 ↔ 接口对账
 
@@ -1137,7 +1137,7 @@ PG-03                                    PG-04
 │        │ [Search …] [时间 ▾]                                  │
 │        │ ┌ Meeting source: <会议名>                         ┐ │
 │        │ │ <fireflies_id> · <会议时间 UTC>（不加 #、不显示类型） │ │
-│        │ │ • 内容                         Play candidate [○ ] │ │
+│        │ │ • 内容                                             │ │
 │        │ │ （证词另显示 Expert <姓名> [专长标签]）              │ │
 │        │ └───────────────────────────────────────────────────┘ │
 │        │                                              分页    │
@@ -1150,7 +1150,7 @@ PG-03                                    PG-04
 | Tab 栏 | `Tabs.TabPane` | 顺序：Knowledge Base · Memory Settings · Cross Company Content · Expert Testimony；公司端普通用户没有 Memory Settings（7 #Q57） |
 | Knowledge Base | 现有 `KnowledgeBasePage` 内容区 | 新增 Source 列（`Goldie` / `Fireflies`，Fireflies 可点时为链接）；Portfolio 列纯文字，显示 `portfolioDisplay`；Fireflies 行不显示删除；手机端折行同样显示 Source，空 Portfolio / Company 显示 `—`；Fireflies 行的 From Chat 与 Uploaded By 显示 `—`（7 #Q25a） |
 | Memory Settings | 现有 `MemorySettingsPage` 内容区 | 摘要按 markdown 渲染：详情弹框渲染，列表两行预览去掉标记（设计第十章 #20）；管理端 File Scope 加 Fireflies Memory；会议摘要的 `MemoryMetaRow` 显示 Fireflies Memory（青色，占层徽标的位置）+ Meeting Summary，不带层徽标；公司位为空显示 `—` |
-| 两个新 Tab | 卡片列表：相邻的同场行归成一张卡片，`Switch`（Play candidate，接真实数据） | 工具栏：`Input.Search`（包含匹配）+ 时间区间浮层；证词卡片另显示 `Expert <姓名>` 与专长标签（一行一位发言人，7 #Q77；取不到说话人姓名时显示 `Unassigned`，当日没有专长标签时标签区不显示）；会议名与开关按角色控制，会议名 PM 为纯文字；按条目入库时间倒序、分页按行（7 #Q72），同一场会跨页或与别场交错入库时拆成多张卡片，卡片内按入库先后。公司端（7 #Q57）：每行一张卡片（跨公司一场会一行、证词一人一行，7 #Q77）、不按会议归组，没有会议名与元数据、没有 `Switch`，工具栏没有时间区间；证词在正文下显示 `Expertise` 与专长标签，没有姓名，没有标签时这一行不显示 |
+| 两个新 Tab | 卡片列表：相邻的同场行归成一张卡片；Play candidate 的 `Switch` 暂不显示（7 #Q8） | 工具栏：`Input.Search`（包含匹配）+ 时间区间浮层；证词卡片另显示 `Expert <姓名>` 与专长标签（一行一位发言人，7 #Q77；取不到说话人姓名时显示 `Unassigned`，当日没有专长标签时标签区不显示）；会议名按角色控制，PM 为纯文字；按条目入库时间倒序、分页按行（7 #Q72），同一场会跨页或与别场交错入库时拆成多张卡片，卡片内按入库先后。公司端（7 #Q57）：每行一张卡片（跨公司一场会一行、证词一人一行，7 #Q77）、不按会议归组，没有会议名与元数据，工具栏没有时间区间；证词在正文下显示 `Expertise` 与专长标签，没有姓名，没有标签时这一行不显示 |
 
 状态：两个新 Tab 空列表用设计稿文案「No content matches your search.」「No expert testimony matches your search.」；公司端搜索框占位文字为 `Search by content` / `Search by testimony`。与设计稿的差异：Knowledge Base 不做 Source 筛选与文件名以外的搜索（7 #Q24a）；Memory File Scope 不加 Document Summary 选项（7 #Q24b）。
 
@@ -1167,7 +1167,7 @@ PG-03                                    PG-04
 | Q5 | GS 租户邮箱域名初始化 | 上线时管理员在 Cheat Sheet 页添加，不写迁移 | J1、1.4；设计 9.7.7 |
 | Q6 | SQS 投递成败与 `dispatched_at` | 用返回成败的发送方法，拿到消息 id 才写 `dispatched_at`；失败的在每次拉取开始时补投，不限回看窗口与次数；Python 按会议去重 | J2「投递与补投」；设计 9.3.1、第八章 #30 |
 | Q7 | Fireflies Management 菜单配置 | 管理后台手工配置，只挂给 PGM / SA 的角色（同 ERL），不写迁移 | 1.4；设计第八章 #32 |
-| Q8 | Play candidate 的含义 | 开关：只标记本条为 playbook 候选（由另一任务处理，不是 Goldie 召回的 Playbook 手册），不影响授权、投影与召回；存 P7 `in_playbook`，证词打在署名行 | P7；设计 9.11.6、第十章 #62 |
+| Q8 | Play candidate 的含义 | 开关：只标记本条为 playbook 候选（由另一任务处理，不是 Goldie 召回的 Playbook 手册），不影响授权、投影与召回；存 P7 `in_playbook`，证词打在署名行。还没有业务作用，Goldie Base 两个 Tab 暂不显示开关，P7 字段与 API-31 保留 | P7；设计 9.11.6、第十章 #62 |
 | Q9 | 摘要与 KB 正文的授权行 | P7 加 `output_type`、不设 `summary` 列，摘要行与正文行在中间表各占一行；投影与登记见 #Q42，勾选联动见 #Q55 | P7、X1；设计 9.6.2、9.6.6、第八章 #4 / #11 |
 | Q10 | 提取后 Authorize 初值 | 跨公司一律不勾、要管理员审核（会议因此 Pending · 待审核）；证词按邮箱认出发言人的两版默认勾，经 P8 认出的不勾；人工 Start Extraction 同此（#Q81） | P7；设计 9.6.4、9.9.5 |
 | Q11 | 重投时会议仍在识别 / 提取中 | 重投（接收次数 ≥ 2）即直接接手从头重跑；凭 `processing_started_at` 条件更新，老进程落库时核对不上即放弃；首次收到却已有状态行的是 Java 重复发送，删掉 | P1；设计第八章 #30 |

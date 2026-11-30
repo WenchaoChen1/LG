@@ -1059,7 +1059,7 @@ Fireflies Management 四页以 Tab 组织，顺序：Summary Records（带 Pendi
 
 | 位置 | 谁 | 能做什么 |
 |---|---|---|
-| Goldie Base 的 **Cross company content Tab**（9.11.4） | PM / PGM / SA | 只读查看审核放行后的内容；Play candidate 开关（PGM / SA 可改，9.11.6） |
+| Goldie Base 的 **Cross company content Tab**（9.11.4） | PM / PGM / SA | 只读查看审核放行后的内容（Play candidate 开关暂不显示，9.11.6） |
 | Summary Records 的 **Content Routing Matrix**（9.6） | PGM / SA | 审核、授权与编辑，**唯一的编辑入口** |
 
 公司端与 PM 都能经 Goldie 召回审核放行后的跨公司内容，PM 也能在 Tab 里看到（第十章 #43）。
@@ -1748,7 +1748,7 @@ Failed / Disconnected --Link 成功 或 Sync 成功--> Connected
 
 落库后：已授权 → 立即重投影（9.6.4；会议 `Pending` 时不投影，等转 `Passed` 统一投影，开发设计 7 #Q75；摘要行在正文在线时只替换 `summary` 与摘要向量）；未授权 → 只改中间表。证词行只改这一版，来源行由程序按版本重新附加（6.11）。
 
-**编辑入口只有本矩阵**（9.1）：Goldie Base 的 Cross company content Tab 只读（Play candidate 除外，9.11.6）。
+**编辑入口只有本矩阵**（9.1）：Goldie Base 的 Cross company content Tab 只读。
 
 #### 9.6.4 Authorize 与落库时机
 
@@ -2169,7 +2169,7 @@ Email Domain 增改不触发，打开会议也不重新匹配，由管理员在�
 
 落了行即置 `Pending`（待审核）、整场先不投影，`Confirm & Apply Routing` 后转 `Passed`、勾选的整批投影（1.10，开发设计 7 #Q75、#Q81）；一行都没落的直接 `Passed`。补抽的证词按 2.5：保存即补、默认勾选，同样等应用才上线；已 `Passed` 的会议补出新证词即转回 `Pending`（待审核）、在线内容整场下线，应用后已勾选的行整批重新入库（开发设计 7 #Q83、#Q87、#Q88）。
 
-**Play candidate 标记**：新行 `in_playbook` 重置为关，需在 Goldie Base 重新打开（9.11.6）。
+**Play candidate 标记**：新行 `in_playbook` 重置为关（9.11.6）。
 
 ---
 
@@ -2241,8 +2241,8 @@ Email Domain 增改不触发，打开会议也不重新匹配，由管理员在�
 |---|---|---|---|---|
 | Knowledge Base（9.11.2） | ✅ | ✅ | ✅ | ✅ |
 | Memory Settings（9.11.3） | ✅ | ✅ | ✅ | — |
-| Cross company content（9.11.4） | ✅ 只读 | ✅ 只读 + Play candidate | ✅ 只读，只有正文 | ✅ 只读，只有正文 |
-| Expert Testimony（9.11.5） | ✅ 只读 | ✅ 只读 + Play candidate | ✅ 只读，匿名版：正文与专长标签 | ✅ 只读，匿名版：正文与专长标签 |
+| Cross company content（9.11.4） | ✅ 只读 | ✅ 只读 | ✅ 只读，只有正文 | ✅ 只读，只有正文 |
+| Expert Testimony（9.11.5） | ✅ 只读 | ✅ 只读 | ✅ 只读，匿名版：正文与专长标签 | ✅ 只读，匿名版：正文与专长标签 |
 
 - **两个新 Tab 两端都有**（第十章 #41）：公司端显示的与其在 Goldie 召回到的一致，不分 Company Admin 与普通用户；会议名称与元数据、说话人姓名、Play candidate 都不给公司端（9.11.4、9.11.5）
 - **旧地址保留**：`/knowledgeBase`、`/memorySettings` 打开即跳到对应 Tab（`/askGoldie`、`/knowledgeBase` 为既有线上地址、不得改动）；用 `redirect` 实现，放在 404 兜底路由之前
@@ -2294,7 +2294,7 @@ Portfolio 列一律纯文字：有公司的显示该公司所属 Portfolio（只
 | 项 | 口径 |
 |---|---|
 | 列什么 | 本租户中间表里已授权、已投影（`file_id` 非空，9.6.6）、未软删的 Cross-Company 行；待审核的不列（第十章 #42） |
-| 只读 | 审核与编辑只在 Content Routing Matrix（9.6.3、9.6.4）；本 Tab 唯一可操作的是 Play candidate（9.11.6） |
+| 只读 | 审核与编辑只在 Content Routing Matrix（9.6.3、9.6.4）；Play candidate 开关暂不显示（9.11.6） |
 | 谁能看 | 管理端 PM / PGM / SA，全租户，不按 PM 的可访问公司收窄（第十章 #43）。会议名称与元数据对 PM 可见、不可点（已知：PM 看得到非管辖公司 / LP 会议的标题） |
 | 数据源 | 中间表的 Cross-Company 行 + 会议名称与元数据（会议时间与标题取中间表冗余列，类型与 id 取状态表，开发设计 7 #Q23）。内容不从 RAG 条目反查，排序用的入库时间也记在中间表上（开发设计 7 #Q72、#Q73） |
 | 行粒度 | 一场会一行（开发设计 7 #Q77），同矩阵（9.6.2）、中间表（9.6.6，第十章 #38） |
@@ -2309,9 +2309,8 @@ Portfolio 列一律纯文字：有公司的显示该公司所属 Portfolio（只
 | 内容 | 本场各条 `statement` 合成的整块，每条一段、段首为类别标签（9.6.2）；以矩阵编辑后的定稿为准 | PM、PGM / SA |
 | 会议名称 | 会议标题。PGM / SA 可点，进 Summary Records 详情（9.5）；**PM 显示为不可点的文字** | PM、PGM / SA |
 | 会议元数据 | Fireflies id（不加 `#`）与会议时间；不显示会议类型。会议名称一律用 info 蓝 `#285cc2`，可点的悬停加下划线 | PM、PGM / SA |
-| Play candidate | 开关（9.11.6） | PM 只看状态；PGM / SA 可改 |
 
-**公司端**：所有用户可见，列会话机构下已放行的跨公司内容，范围同其在 Goldie 召回的。只显示内容，一场会一张卡片（开发设计 7 #Q77；已知：看得出同一张卡片里的几条出自同一场会）；不显示会议名称与元数据、没有 Play candidate。搜索只匹配内容；没有时间过滤（按会议日期能反推出处），接口忽略公司端传入的日期；排序与分页同管理端。
+**公司端**：所有用户可见，列会话机构下已放行的跨公司内容，范围同其在 Goldie 召回的。只显示内容，一场会一张卡片（开发设计 7 #Q77；已知：看得出同一张卡片里的几条出自同一场会）；不显示会议名称与元数据。搜索只匹配内容；没有时间过滤（按会议日期能反推出处），接口忽略公司端传入的日期；排序与分页同管理端。
 
 类别不单独显示，已是正文的段首标签（开发设计 7 #Q77）；P6 的行业 / 阶段 / 问题类型标签与可迁移理由不显示（9.6.6）。
 
@@ -2333,11 +2332,10 @@ Portfolio 列一律纯文字：有公司的显示该公司所属 Portfolio（只
 | 说话人姓名 | 与署名版来源行的姓名同源 | PM、PGM / SA |
 | 专长标签 | 会议当日生效的专长标签；当日没有的不显示（设计稿的 `Unassigned` 是取不到说话人姓名时的占位，开发设计 5.8） | PM、PGM / SA |
 | 会议名称、会议元数据 | 同 9.11.4：PGM / SA 可点进 Summary Records 详情（9.5），PM 为不可点的文字 | PM、PGM / SA |
-| Play candidate | 开关（9.11.6） | PM 只看状态；PGM / SA 可改 |
 
 - **说话人信息**：PM / PGM / SA 都显示姓名与专长标签；提供者的组织与角色不在本 Tab 显示（管理端的完整来源信息由 Goldie 召回的署名版来源行提供）
 
-**公司端**：列匿名版，每张卡片只显示证词正文（不含来源行）与会议当日生效的专长标签（与 `Expertise: …` 同源，没有时不显示这一行）；一人一张卡片（开发设计 7 #Q77；已知：看得出同一张卡片里的几条出自同一个人）。不显示说话人姓名、会议名称与元数据，没有 Play candidate（9.11.6）。搜索只匹配证词正文；没有时间过滤，排序与分页同 9.11.4 的公司端。
+**公司端**：列匿名版，每张卡片只显示证词正文（不含来源行）与会议当日生效的专长标签（与 `Expertise: …` 同源，没有时不显示这一行）；一人一张卡片（开发设计 7 #Q77；已知：看得出同一张卡片里的几条出自同一个人）。不显示说话人姓名、会议名称与元数据。搜索只匹配证词正文；没有时间过滤，排序与分页同 9.11.4 的公司端。
 
 #### 9.11.6 Play candidate
 
@@ -2346,7 +2344,8 @@ Portfolio 列一律纯文字：有公司的显示该公司所属 Portfolio（只
 | 含义 | 打开 → 该行标为 **playbook 候选**（跨公司一场会一个、证词一人一个，开发设计 7 #Q77）；**只是标记**：不进 Goldie 的 Playbook 召回，不影响原空间召回，不改内容与授权 |
 | 用途 | 供后续另一任务产出 playbook（不是本项目 Goldie 召回的 Playbook 手册），不在本期（第十章 #62） |
 | 存储 | 中间表行上的 `in_playbook`，默认关，按行开关（9.6.6，第十章 #38）。证词两版只有一个开关，**打在署名行**，匿名行恒为关。是挂在条目上的开关、不是单独一种产出（开发设计 7 #Q8） |
-| 谁能开关 | PGM / SA（9.1）；PM 只看状态 |
+| 显示 | Goldie Base 两个 Tab 暂不显示开关（还没有业务作用）；字段与开关接口保留 |
+| 谁能开关 | PGM / SA（9.1，开关接口判定） |
 | 生效 | 只改中间表标记，立即生效，不经 `Confirm & Apply Routing` |
 | 审计 | 不写审计，只留当前值与 `updated_by`（9.10.2） |
 
@@ -2391,7 +2390,7 @@ Portfolio 列一律纯文字：有公司的显示该公司所属 Portfolio（只
 | 38 | 行粒度：知识库产物、跨公司内容、证词在矩阵（9.6.2）与中间表（9.6.4）里各按什么成行 | 知识库产物每场会、每个去向（与公司）摘要、正文各一行，两行合投一条条目（开发设计 7 #Q9、#Q42）；跨公司每场一行；证词每位发言人两行（匿名、署名），两行独立、不存配对关系；行内每条一段（9.6.2、9.6.6，开发设计 7 #Q77）。Play candidate 按行打（9.11.6） |
 | 39 | GS → LP 跨公司附加剥离的边界：行业层面的 LP 行为趋势（如「LP 普遍在降低对早期基金的配置」）算不算「GS 自有基金的相关内容」 | 不算：不指向 GS 的基金、也不指向某个 LP，去身份后作为市场趋势保留（3.5）；若需求方认为 LP 会上的基金话题一律不出，改提示词一行即可 |
 | 41 | 两个新 Tab（Cross company content、Expert Testimony）是否只在管理端 | 两端都有，公司端显示的与公司端在 Goldie 召回到的一致：Cross company content 只有正文；Expert Testimony 列匿名版，只有正文与专长标签；不给会议名称与元数据、说话人姓名、Play candidate，不提供时间过滤；公司端不分 Company Admin 与普通用户，Memory Settings 仍只给 Company Admin（9.11、9.11.4、9.11.5，开发设计 7 #Q57） |
-| 42 | Cross company content Tab 列哪些 | 只列已审核放行（已授权、已投影）的内容；本 Tab 只读（Play candidate 除外），审核与编辑只在 Content Routing Matrix（9.11.4、9.6） |
+| 42 | Cross company content Tab 列哪些 | 只列已审核放行（已授权、已投影）的内容；本 Tab 只读，审核与编辑只在 Content Routing Matrix（9.11.4、9.6） |
 | 43 | PM 能否在 Cross company content Tab 看到跨公司内容 | PM / PGM / SA 全租户只读；编辑入口只有矩阵一处（9.1、9.11.4） |
 | 46 | Memory 新标签「Fireflies Memory, Meeting Summary」 | `Fireflies Memory` 占层标签位置，与 Company / Portfolio Memory 平级、互斥（后两者只标上传文件的摘要）；`Meeting Summary` 占内容类型位置（替换「Document Summary」）；不新增记忆层（9.11.3）；管理端 File Scope 有 Fireflies Memory 一项，公司端没有（开发设计 7 #Q24b） |
 | 49 | GS → LP 是否按正文提到的被投公司拆分公司层 1b | 不拆：不调 P3，P1 只做质量判断、不识别公司；只抽基金层（P4），基金层不写具体被投公司（3.3）。已知：LP 会上谈到具体被投公司的内容，除进行中的交易外（对该公司的评价与计划、已成交的交易等）不进任何知识库，只留原始转录（Raw Data），Goldie 召回不到；进行中的交易写进基金层 1b（#57） |
