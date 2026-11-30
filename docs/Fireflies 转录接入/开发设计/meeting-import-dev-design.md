@@ -61,7 +61,7 @@ Python 正常消费：识别 → 分类 → 提取（不改）
 
 ### API-D1 导入会议
 
-`POST /api/web/fireflies/meetings/import?organizationId=`。挂在 `FfMeetingController` 上，与 `/{id}` 的 GET 不冲突。
+`POST /api/web/fireflies/meetings/import?organizationId=`。挂在 `FfRawDataController` 上，与 `/{id}` 的 GET 不冲突。
 
 **权限**：
 
@@ -126,7 +126,7 @@ Python 正常消费：识别 → 分类 → 提取（不改）
   - `application/dto/meeting/FfMeetingImportDTO`、`FfMeetingImportResultDTO`
   - `domain/enums/FfMeetingImportStatusEnum`
 - 改动：
-  - `FfMeetingController`：加接口，注入 `FfSyncService`
+  - `FfRawDataController`：加接口，注入 `FfSyncService`
   - `FfMeetingConverter`：加 Request → DTO、DTO → Response 的映射
   - `FfSyncService` / `FfSyncServiceImpl`
 
@@ -224,7 +224,7 @@ Python 正常消费：识别 → 分类 → 提取（不改）
 要封的有两处，改动都很小：
 
 - `config/routes.ts` 里的 `/devSupport/firefliesImport` 路由；
-- Java `FfMeetingController` 里的 API-D1 方法。
+- Java `FfRawDataController` 里的 API-D1 方法。
 
 具体怎么封，由上线负责人决定。删除这两处，或给接口加环境判断，都可以。
 
