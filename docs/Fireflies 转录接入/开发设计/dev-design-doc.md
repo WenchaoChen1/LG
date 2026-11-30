@@ -540,7 +540,7 @@ Java 的 4 项 `cio.fireflies.sync.*` 漏配时用上表默认值；它们与 `c
 - 公司端：同样放头像下拉（7 #Q15），放在订阅条件之外（`BasicLayout.tsx:891` 的条件只管 Profile 与菜单项）——看本人受邀会议的原文是权限规则、不是付费功能。所有公司端用户都显示，没有受邀会议的看到空列表；key 同样取 `fireflies`，跳 `/fireflies`（不带 `?tab=`）；手机端是同一个下拉组件。进 PG-01 只渲染 Raw Data Tab，不显示租户下拉
 - `SecurityLayout`：`/fireflies` 与 `/fireflies/transcripts/*` 两端都要进，**不加管理端守卫**；`/fireflies/meetings/*`、`/fireflies/cheat-sheet/*` 加管理端守卫（仿 ERL `SecurityLayout.tsx:73-98`，取不到端类型按公司端拦截）。PM 直接打开 `/fireflies` 时按 API-19 的标志位显示无权限提示，不请求管理端接口；PM 的拦截与数据权限一律靠后端
 - 切换租户：PG-01 页头组织树下拉，组织树根下有子组织才显示（同 ERL、Portfolio Companies），默认会话租户；SA 借此切到子租户查看（7 #Q17）。ERL 的 `OrganizationSelect` 下沉到 `src/components/`，显示判定所在的 hook（`useErlOrganizationTree.ts:54`）、DTO 类型与 `subdata` → `children` 的归一函数一起搬。选中的租户记在 URL 的 `org` 上，PG-02 / PG-03 / PG-04 的面包屑把它带回；这三页不显示下拉，按会议（或名册行）所属租户执行，返回时 `org` 取该会议（或名册行）的租户（API-21、API-17、API-09 都返回 `organizationId`）
-- Goldie Base：侧栏与手机端底栏的 Knowledge Base、Memory 两个入口合并为一个 Goldie Base 入口（设计稿 `ask-goldie.tsx:80-89`）；管理端一律取组织树第一个叶子租户（`orgScope.ts` 的 `firstLeafOrgId`），不提供切换（设计 9.11.1，7 #Q32）
+- Goldie Base：侧栏与手机端底栏的 Knowledge Base、Memory 两个入口合并为一个 Goldie Base 入口（设计稿 `ask-goldie.tsx:80-89`）；管理端组织由后端取会话组织（与 chat 召回同源），前端不传组织、不提供切换（设计 9.11.1，7 #Q32）
 
 **不在本期**：识别链的 HubSpot 一级（设计 1.9 ⑤，第十章 #25）；Ask Goldie 对话里展示 Fireflies 来源链接。Goldie 召回改造（第八章 #7~#10）不改页面（7 #Q21）。
 
@@ -554,7 +554,7 @@ Java 的 4 项 `cio.fireflies.sync.*` 漏配时用上表默认值；它们与 `c
 | 响应 | `Result<T>` = `{success, code, message, data}`；业务错误 HTTP 200 + `success:false`；参数校验失败 HTTP 422，响应体为 `ErrorResponse{message, errors}`；错误码见 3.6 | 同结构；业务错误 HTTP 200 + `success:false` + 数字码（前端遇 ≥400 会弹全局横幅，码表见 3.6）；例外：改造的 file-registry 接口（API-33~36）沿用该模块现有的真实 HTTP 状态码（`_raise_business`） |
 | 分页 | `page`（从 0 起）/ `size` / `sort`，返回 `PageResponse{totalElements, content}` | `page`（从 1 起）/ `pageSize`，返回 `{items, total}`；日期区间 `dateFrom` / `dateTo`，按会议业务日期、含两端（设计 9.3.3） |
 | PGM / SA 判定 | `CompanyGroupService` 的一个方法：管理端 &&（任一角色 superAdmin \|\| 菜单码 `seeAllPortfolio`），Fireflies 接口首行断言，同时供 API-19 用 | 经 API-19 的新字段判定（`lgpi_api/current_user_api.py` 跟着加字段）；`auth_token` 缺失时在调 Java 之前就拒绝 |
-| 租户 | 除按 id 定位的接口外，各接口可选 `organizationId`（一律走 query 参数）：为空取会话租户；传了就按传入的组织执行，**不校验调用者是否属于该组织**（7 #Q17）；PGM / SA 角色照常校验。按 id 定位的接口（API-07、09、14、17、18）不收组织 id，按该行（名册行、标签行、会议）自身的租户执行，同样不校验；API-06、API-41（带 `sourceMeetingId` 时）与 API-08 由来源会议推出租户。公司端一律会话租户 | Summary Records 列表同左；API-32 带 `meetingId`、由会议推出租户；会议级接口（`/meetings/{meetingId}/*`、`/routing-rows/{rowId}/content`）不收组织 id，按会议所属租户执行，同样不校验；Goldie Base（含知识库、Memory 的机构层条目）同样信任前端传入的组织 id：管理端一律传组织树首个叶子，没传时回退会话租户（知识库、Memory 没传时不纳入机构层条目），不做会话租户等值校验（7 #Q32） |
+| 租户 | 除按 id 定位的接口外，各接口可选 `organizationId`（一律走 query 参数）：为空取会话租户；传了就按传入的组织执行，**不校验调用者是否属于该组织**（7 #Q17）；PGM / SA 角色照常校验。按 id 定位的接口（API-07、09、14、17、18）不收组织 id，按该行（名册行、标签行、会议）自身的租户执行，同样不校验；API-06、API-41（带 `sourceMeetingId` 时）与 API-08 由来源会议推出租户。公司端一律会话租户 | Summary Records 列表同左；API-32 带 `meetingId`、由会议推出租户；会议级接口（`/meetings/{meetingId}/*`、`/routing-rows/{rowId}/content`）与 API-31（`PATCH /routing-rows/{rowId}`）不收组织 id，按会议 / 该行所属租户执行，同样不校验；Goldie Base 的列表接口（API-30 与知识库列表 / 筛选项、Memory）不收组织 id，管理端一律按会话里的组织执行，会话没有组织时为空，与 chat 召回同源（7 #Q32） |
 | 长任务 | Sync now 立即返回、异步拉取 | Start Extraction、证词补抽（保存后、Retry）立即返回、后台执行，前端轮询 API-21（线上 CloudFront 约 30 秒无响应即回 504） |
 | 防过期提交 | — | 详情页的写接口都带 `updatedAt`（P1 乐观锁），0 行即提示刷新；凡改本场内容的写接口都要「碰」一下 P1 行。例外：名册同步 API-28 不带 `updatedAt`，按库里现状算、可重复调用，照样碰行（7 #Q44） |
 
@@ -598,8 +598,8 @@ Java 的 4 项 `cio.fireflies.sync.*` 漏配时用上表默认值；它们与 `c
 | API-28 | POST `/meetings/{meetingId}/participants/{participantId}/registry-sync` | 参会人名册同步（7 #Q44、#Q51）：PG-02b / PG-02c 保存成功、关窗后调，不收表单、不调 Java，按库里现状算、可重复调用。按会议日期生效的名册记录刷新本场 P2（平台用户按 #Q47 以记录角色为准）；此人的建议标签在记录里 → `ACCEPTED`、在拒绝名单 J6 → `DECLINED`（P5，含自动消解）；按 9.9.1 参会人改动口径（专长标签不比）与提取快照比：有参会人改动 → `participantsChanged = true`，角色变了重跑类型判定、返回 `suggestedType`（不静默改判）。本场没有参会人改动时，名册刷新提交后再起一个短事务，把本场所有专长标签与提取快照不同、不在补抽或排队中的专家的标签同步进快照、置 `RUNNING`（本场已有人在补抽或排队时置 `QUEUED`，7 #Q86）、碰 P1，响应后后台补抽证词（P5）；某人补抽在跑时又改了标签，这次不另起、快照不动，那次补完发现标签又变了即排到队尾再补（7 #Q87）。没传 `cheatSheetName`（如上次同步失败后重开）时，按本场邮箱找会议当天生效的记录挂上。首轮未完、提取进行中拒绝（40901）；证词补抽进行中不拦（7 #Q51） | `cheatSheetName?`（新登记时传 API-08 返回的最终姓名）；不带 `updatedAt` | `participantsChanged`、`suggestedType?`、`updatedAt` | P2、P5、P1（碰行、提取快照）写，补抽写 P7、P8；J4、J6 读 | PGM / SA | PG-02b、PG-02c、PG-02f（参会人关联：`cheatSheetName` 传所选人的姓名，7 #Q53）。同步成功后给本场还没挂上的说话人按设计 1.9 的条件再判一次、满足即挂上（#Q53 ⑤） | 新增，见 3.6 |
 | API-29 | POST `/meetings/{meetingId}/participants/{participantId}/testimony-backfill` | 证词补抽失败后 Retry：只在该参会人 `testimony_backfill_status = FAILED`、且本场没有进行中的提取时接受；本场已有人在补抽或排队时置 `QUEUED`，否则置 `RUNNING` 并起后台任务（7 #Q86） | `updatedAt` | `testimonyBackfillStatus` | P2、P7、P1（碰行）写；P8 `EXTRACT` | PGM / SA | PG-02 | 新增，见 3.6 |
 | API-42 | POST `/meetings/{meetingId}/registry-write-check` | 写名册前检查（7 #Q91）：PG-02b、PG-02f 的 Confirm 调 Java API-07 之前调；会议存在、页面没过期、首轮或重跑不在处理中、没有进行中的提取才通过，只读、不碰 P1 | `updatedAt` | 通过时 `data` 为 null；不通过 40400 / 40900 / 40901 | P1 读 | PGM / SA | PG-02b、PG-02f | 新增 |
-| API-30 | GET `/goldie-base/contents` | Goldie Base 两个新 Tab 共用：已授权、已投影的跨公司内容，或证词（管理端署名版、公司端匿名版，9.11.4、9.11.5、7 #Q57）；关键词匹配内容与会议名称（证词另匹配说话人姓名，7 #Q25b），按会议日期区间过滤（用 P7 冗余的会议时间与标题，7 #Q23）；按 P7 `projected_at DESC, id DESC` 排序（7 #Q72、#Q73）、按行分页，前端归卡片见 5.8 | `type`（`CROSS_COMPANY` / `TESTIMONY`）、`keyword`、`dateFrom`、`dateTo`、`page`、`pageSize`、`organizationId?` | `items[{rowId, content, meeting{meetingId, firefliesId, title, startedAt, meetingType, canOpen}, inPlaybook, speakerName?, expertiseTags?}]`（后两项仅证词）、`total`、`canTogglePlaybook` | P7 读（筛选、排序、分页都在 P7 内）；分页后按会议 id 批量读 P1（会议类型、`fireflies_id`）；证词另读 P2（说话人；关键词匹配说话人时先在 P2 按姓名查出参会人 id） | 管理端 PM / PGM / SA；公司端所有用户：租户只认会话机构（没有则返回空页）、不调 Java，`meeting` 与 `speakerName` 为 null、`inPlaybook` 恒 false、关键词只匹配内容、忽略 `dateFrom` / `dateTo`（7 #Q57） | PG-05c、PG-05d | 新增 |
-| API-31 | PATCH `/routing-rows/{rowId}` | 改中间表行上的 Play candidate（`inPlaybook`，限跨公司行与证词署名行），立即生效、不写审计 | `inPlaybook` | 改后的值 | P7 写 | PGM / SA；不收组织 id，按该行所属租户，不做会话租户等值校验（7 #Q32） | PG-05c、PG-05d | 新增 |
+| API-30 | GET `/goldie-base/contents` | Goldie Base 两个新 Tab 共用：已授权、已投影的跨公司内容，或证词（管理端署名版、公司端匿名版，9.11.4、9.11.5、7 #Q57）；关键词匹配内容与会议名称（证词另匹配说话人姓名，7 #Q25b），按会议日期区间过滤（用 P7 冗余的会议时间与标题，7 #Q23）；按 P7 `projected_at DESC, id DESC` 排序（7 #Q72、#Q73）、按行分页，前端归卡片见 5.8 | `type`（`CROSS_COMPANY` / `TESTIMONY`）、`keyword`、`dateFrom`、`dateTo`、`page`、`pageSize` | `items[{rowId, content, meeting{meetingId, firefliesId, title, startedAt, meetingType, canOpen}, inPlaybook, speakerName?, expertiseTags?}]`（后两项仅证词）、`total`、`canTogglePlaybook` | P7 读（筛选、排序、分页都在 P7 内）；分页后按会议 id 批量读 P1（会议类型、`fireflies_id`）；证词另读 P2（说话人；关键词匹配说话人时先在 P2 按姓名查出参会人 id） | 管理端 PM / PGM / SA；公司端所有用户：租户只认会话机构（没有则返回空页）、不调 Java，`meeting` 与 `speakerName` 为 null、`inPlaybook` 恒 false、关键词只匹配内容、忽略 `dateFrom` / `dateTo`（7 #Q57） | PG-05c、PG-05d | 新增 |
+| API-31 | PATCH `/routing-rows/{rowId}` | 改中间表行上的 Play candidate（`inPlaybook`，限跨公司行与证词署名行），立即生效、不写审计 | `inPlaybook` | 改后的值 | P7 写 | PGM / SA；不收组织 id，按该行所属租户，不做会话租户等值校验（同 7 #Q17 按 id 定位的接口） | PG-05c、PG-05d | 新增 |
 | API-32 | GET `/org-options` | 本租户全部公司（含挂在下级节点的、含不在营的，带状态，7 #Q52）与本节点全部 Portfolio：会议页 Company / Portfolio 下拉候选（设计 9.5.3 / 9.5.4）。不复用 Java `companyGroup/companies`（它返回「公司 × Portfolio」配对，没挂 Portfolio 的公司不返回、也不去重） | `meetingId`（由会议推出租户） | `companies[{companyId, name, status}]`、`portfolios[{companyGroupId, name}]`；不在营的公司带状态返回，GS → 创始人时前端置灰不可选（2.1）；公司另带 `inPortfolio`（挂了本租户或其下级机构的 Active Portfolio），前端 Company 下拉只列为 true 的与已选的；识别、提取前校验、列表搜索、脱敏仍按全部公司 | LG `company`、`r_organization_company`、`company_group` 读 | PGM / SA | PG-02 | 新增，见 3.6 |
 
 API-26、API-27 已删除（7 #Q44、#Q56），编号不复用。
@@ -614,7 +614,7 @@ API-26、API-27 已删除（7 #Q44、#Q56），编号不复用。
 | API-36 | PUT、DELETE `/api/ai/file-registry/records/{registryId}` | `update_record` / `delete_record` 按 `business_type` 显式拒绝 `FIREFLIES` / `FIREFLIES_TESTIMONY` / `FIREFLIES_CROSS_COMPANY` 三类行（DELETE 会连带删 RAG 条目与向量）；`_PROTECTED_BIZ_TYPES` 另加这三个类型，防聊天上传改写会议行（7 #Q42）；Fireflies 行前端不显示删除（#12） | PG-05a | 改造 |
 | API-37 | GET `/api/ai/memories` | 「登记表圈定条目 → `ai_rag_entry` 取摘要分页」两步，不读 P7（7 #Q42）。圈定 `KNOWLEDGE_BASE` 与 `FIREFLIES`，只列摘要非空的条目，返回项加来源字段，增加机构层（#11、#13、#19）。管理端 `scope` 加取值 `fireflies`：只取 `FIREFLIES`、不分层；`company` / `portfolio` 只取 `KNOWLEDGE_BASE`，不含会议摘要与机构层；公司端不加筛选；不加 Document Summary 选项。会议摘要的标签为 Fireflies Memory + Meeting Summary，Fireflies Memory 占层徽标的位置；文件摘要不变（7 #Q24b） | PG-05b | 改造，见 3.6 |
 | API-38 | POST `/api/ai/sse/stream`（Goldie 召回） | 接口契约不变；召回改造见第八章 #7~#10 | Ask Goldie 对话（不在本页面清单） | 改造 |
-| API-39 | GET `/api/web/organization/findByTree` | 不改：PG-01 的租户下拉、PG-05 的默认租户 | PG-01、PG-05 | 复用 |
+| API-39 | GET `/api/web/organization/findByTree` | 不改：PG-01 的租户下拉 | PG-01 | 复用 |
 | API-40 | POST `/api/web/storage/uploads/presign`、`/uploads/{id}/verify` | 不使用（投影为纯文本，7 #Q41）；接口本身不改 | 无页面 | 不再使用 |
 
 接口合并（7 #Q22）：会议详情一次取回弹框预填、专家建议标签与矩阵；Summary Records 列表顺带返回红点数；行内 Save 的清洗预览与落库合成一个接口；已处理过的专家标签在同步（API-28）时落库；两个新 Tab 共用一个列表接口；Play candidate 单设一个改标记接口（API-31）；Email Domain 整份提交；Company / Portfolio 候选由 API-32 提供。
@@ -638,7 +638,7 @@ API-26、API-27 已删除（7 #Q44、#Q56），编号不复用。
 | PG-02f | API-05（带 `meetingId`）；API-12 | Confirm：先 API-42；参会人 API-07 → API-28；说话人 API-07（表单有改动时）→ API-25；标签维护：API-13 / 14 |
 | PG-03 | API-17、API-18（首批） | 后台自动续加载至全篇：API-18 |
 | PG-04 | API-09 | — |
-| PG-05 | API-19、API-39 | — |
+| PG-05 | API-19 | — |
 | PG-05a | API-33、API-34 | 下载：API-35；删除：API-36；Source 链接跳 PG-03 |
 | PG-05a1 | —（已取消） | — |
 | PG-05b | API-37 | — |
@@ -897,7 +897,7 @@ Python：`{success:false, code, message, data}`，HTTP 200；五位数，同 fin
 
 | 操作 | 位置 | 显示 / 可用条件 | 行为 | 调用接口 | 二次确认 | 成功 / 失败反馈 |
 |---|---|---|---|---|---|---|
-| 进入 / 切换 Tab | Tab 栏 | 管理端 4 个；公司端 Company Admin 4 个；公司端普通用户没有 Memory Settings、其余 3 个（7 #Q57） | 改 URL `?tab=`；地址里的 Tab 没有权限时回落到 Knowledge Base；管理端一律取组织树第一个叶子租户（7 #Q32） | API-19、API-39 | 否 | — |
+| 进入 / 切换 Tab | Tab 栏 | 管理端 4 个；公司端 Company Admin 4 个；公司端普通用户没有 Memory Settings、其余 3 个（7 #Q57） | 改 URL `?tab=`；地址里的 Tab 没有权限时回落到 Knowledge Base；管理端按会话组织取数（7 #Q32） | API-19 | 否 | — |
 | 侧栏 / 底栏入口 | 门户侧栏、手机端底栏 | — | 合并后的 Goldie Base 入口高亮；Conversation history 回 `/askGoldie` | — | — | — |
 | KB：搜索与筛选 | PG-05a 筛选栏 | — | 保持现有：只按文件名搜，筛选项不变，不加 Source 筛选（7 #Q24a） | API-33、API-34 | 否 | — |
 | KB：下载 | PG-05a 行内 | 现有规则；Fireflies 行按 API-35 新分支（响应带 `content` 时前端用 Blob 下载，3.6） | 下载 | API-35 | 否 | 失败提示 |
@@ -920,7 +920,7 @@ Python：`{success:false, code, message, data}`，HTTP 200；五位数，同 fin
 
 ## 5. 页面布局
 
-设计稿为 Lovable 项目 FFL（commit `76cc767`），下文「设计稿」后的路径相对其 `src/`。web 用 antd 4.9.2（没有 `items` API，Tab 用 `Tabs.TabPane`），优先复用：下沉后的组织树下拉（原 ERL `OrganizationSelect`，2「入口与守卫」）、`src/components/MultiSelectDropdown`、`common/breadCrumbs.tsx`、`common/SuspendClose.tsx`、`FileTypeIcon`、askGoldie 域内的 `orgScope.ts`、`MultiSelectFilter.tsx`；原文页整篇直接渲染、不用虚拟滚动（7 #Q29）。
+设计稿为 Lovable 项目 FFL（commit `76cc767`），下文「设计稿」后的路径相对其 `src/`。web 用 antd 4.9.2（没有 `items` API，Tab 用 `Tabs.TabPane`），优先复用：下沉后的组织树下拉（原 ERL `OrganizationSelect`，2「入口与守卫」）、`src/components/MultiSelectDropdown`、`common/breadCrumbs.tsx`、`common/SuspendClose.tsx`、`FileTypeIcon`、askGoldie 域内的 `MultiSelectFilter.tsx`；原文页整篇直接渲染、不用虚拟滚动（7 #Q29）。
 
 设计稿已有的标题、按钮名、文案与控件样式（如 Sync now 是文字链接、Tab 名带 Fireflies 前缀）照设计稿，下文只记有意偏离与设计稿没画到的地方；线框只示意区域划分。
 
@@ -1191,7 +1191,7 @@ PG-03                                    PG-04
 | Q29 | 原文页支持浏览器 Ctrl+F | 不用虚拟滚动、逐行渲染；首批显示后前端在后台连续取完全篇（API-18 每批 500 句），底部显示加载提示，某批失败即停并显示 Retry | PG-03、API-18；设计 9.3.5 |
 | Q30 | 投影卡在 `PENDING` 的行 | 由定时清扫（#Q12）接手：`projection_status = PENDING` 且 `updated_at` 超过卡死时限的行（含摘要行「只替换摘要」）按该行当前状态重推（已授权未删且会议 `Passed` 的上线，否则下线，#Q88） | P1「卡死兜底」⑤；卡死任务清扫开发设计第 4 节 |
 | Q31 | 识别与提取的模型与输入上限 | P1、P8 与 P2~P7（含摘要压缩、实体改写、在途交易核查）都用 sonnet（temperature 0）；输入不设上限，超出上下文时按调用失败走重试与最终失败 | 提示词 6.11 |
-| Q32 | Goldie Base 管理端的租户 | 管理端一律传组织树首个叶子组织 id（Knowledge Base、Memory、两个新 Tab）；后端信任传入值，没传回退会话租户（同 #Q17）；角色校验照旧；API-32 只按会议取 | 第 3 节「租户」、API-30~37、4.9；设计 9.1、9.11.1 |
+| Q32 | Goldie Base 管理端的租户 | 管理端一律按会话组织（登录会话里的 `organizationId`，没有则各 Tab 为空）：Knowledge Base、Memory、两个新 Tab 的列表接口不收组织 id，前端不请求组织树、不提供切换。与 chat 召回同源的是组织：知识库 ADMIN 空间、会话文件、机构层、跨公司与证词都按它圈定；可见公司集页面按会话组织经 Java 按 portfolio 授权解析，chat 按组织树第一个组织解析，账号挂多个组织时两者可能不同。角色校验照旧；API-32 只按会议取 | 第 3 节「租户」、API-30~37、4.9；设计 9.1、9.11.1 |
 | Q33 | 每日拉取时段 | 每日 03:40 UTC（`cron(40 3 * * ? *)`） | `FixedScheduleTypeEnum.FirefliesDailyPull`；1.4 |
 | Q34 | 删除组织后的 Fireflies 数据 | 不处理，Java 与 Python 数据都留着；每日拉取跳过组织已不存在的租户（`getOrganizationById` 为空即跳过、记 WARN）；Sync now 选不到已删组织 | `FfSyncServiceImpl.pullDailyForAllTenants`；J1 |
 | Q35 | 证词补抽的标签比对 | P2 `testimony_tags`（JSONB，上次为此人抽证词所用的标签）在首次提取与补抽成功时写入；比对以 #Q87 ② 为准：补抽执行时与它比，相同不补，不同按当前全部标签整块重抽，标签清空软删他的证词行并写 `[]` | P2、V034；设计 2.5 |
