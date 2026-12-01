@@ -359,7 +359,7 @@ GS → Partner：
 
 | 输入                                                                                 | 输出 | 适用于哪个会议类型                                       |
 |------------------------------------------------------------------------------------|---|-------------------------------------------------|
-| 会议元信息（不含标题）  <br>参会人  <br>转录全文  <br>本机构（机构名 + 旗下基金名称）  <br>可抽的发言人  <br>证词类别（后两项按会议类型传入，取值见下） | `testimony`：每条证词——类别、内容、发言人、时间戳（署名版 / 匿名版的首行来源由程序附加） | GS → LP、GS → Partner、GS → 创始人：都只在会上有在册专家（名册带专长标签的人，不管角色）时调用；被 P7 推测为专家的人，管理员确认后单独补跑 |
+| 会议元信息（不含标题）  <br>参会人  <br>转录全文  <br>本机构（机构名 + 旗下基金名称）  <br>可抽的发言人  <br>证词类别（后两项按会议类型传入，取值见下） | `testimony`：每条证词——类别、内容、发言人、时间戳（署名版 / 匿名版的首行来源由程序附加） | GS → LP、GS → Partner、GS → 创始人：都只在会上有在册专家（名册带专长标签的人，不管角色）时调用；被 P7 推测为专家的人，管理员确认后点 Start Extraction 单独补跑 |
 
 **提示词详情**
 
@@ -434,7 +434,7 @@ GS → Partner：
 
 | 会议类型 | 可抽的发言人 | 证词类别 |
 |---|---|---|
-| GS → 创始人 | 会上的在册专家（名册带专长标签的人，不管角色）；被推测者确认后单独补跑 | 各人当日生效的专长标签 |
+| GS → 创始人 | 会上的在册专家（名册带专长标签的人，不管角色）；被推测者确认后点 Start Extraction 单独补跑 | 各人当日生效的专长标签 |
 | GS → LP | 同上 | fundraising / market / multiples（定义见下） |
 | GS → Partner | 同上 | 五类（定义见下） |
 
@@ -753,7 +753,7 @@ GS → Partner 的证词类别：
 | P2 会议摘要整理 | `summary`（1a + 1b）：公司端——Goldie、Memory 页（仅 Company Admin）；PM——Goldie、Memory 页（限可访问公司）；PGM / SA——Goldie、Memory 页、会议管理页<br>`kb_doc`（Founder KB + Portfolio KB）：公司端——Goldie、知识库页；PM——Goldie、管理端知识库页（限可访问公司）；PGM / SA——Goldie、管理端知识库页、会议管理页 |
 | P3 公司层 1b 抽取 | 公司端看不到<br>PM——Goldie、Memory 页、管理端知识库页（限可访问公司）<br>PGM / SA——Goldie、Memory 页、管理端知识库页、会议管理页 |
 | P4 基金层 1b 抽取 | 公司端看不到<br>PM、PGM / SA——Goldie、Memory 页、管理端知识库页（全体管理端可见，不按公司限制；其中被投公司的进行中交易写出公司名，PM 也看得到非管辖公司的）；PGM / SA 另在会议管理页 |
-| P5 专家证词抽取 | 公司端——Goldie（匿名版）<br>PM——Goldie（署名版）、Goldie Base 的 Expert Testimony Tab（含说话人与专长标签）<br>PGM / SA——Goldie（署名版）、Expert Testimony Tab、会议管理页（两版各一行）<br>PGM / SA 可在 Tab 上打开 Play candidate，标为 playbook 候选（不进 Goldie 召回）<br>发言人经 P8 识别的（推断身份、对到名册或说话人映射）：默认扣留，放行前只有 PGM / SA 在会议管理页看得到；被推测为专家者：管理员确认后补抽，随整场应用放行 |
+| P5 专家证词抽取 | 公司端——Goldie（匿名版）<br>PM——Goldie（署名版）、Goldie Base 的 Expert Testimony Tab（含说话人与专长标签）<br>PGM / SA——Goldie（署名版）、Expert Testimony Tab、会议管理页（两版各一行）<br>PGM / SA 可在 Tab 上打开 Play candidate，标为 playbook 候选（不进 Goldie 召回）<br>发言人经 P8 识别的（推断身份、对到名册或说话人映射）：默认扣留，放行前只有 PGM / SA 在会议管理页看得到；被推测为专家者：管理员确认后点 Start Extraction 补抽，随整场应用放行 |
 | P6 跨公司抽取 | 审核放行前：只有 PGM / SA 在会议管理页看得到（审核与编辑的唯一入口）<br>审核放行后：公司端——Goldie；PM——Goldie、Goldie Base 的 Cross company content Tab（只读）；PGM / SA——Goldie、该 Tab、会议管理页<br>PGM / SA 可在 Tab 上打开 Play candidate，标为 playbook 候选（不进 Goldie 召回） |
 | P7 专家推测 | 不进 Goldie、不入知识库<br>PGM / SA 在会议管理页参会人标签上看到「可能为专家」及建议标签，点开可看主张与依据，逐个标签确认或拒绝<br>有建议标签未处理时，整场会议不放行（Pending 待确认专家），所有内容都不进 Goldie |
 | P8 参会人推断 | 不进 Goldie、不入知识库<br>PGM / SA 在会议管理页参会人标签上看到推断出的身份，带 `AI inferred` 标记，悬停可看依据，点开可改；低置信的不采纳，参会人仍显示 Unidentified，推断值供登记弹框参考 |
