@@ -975,7 +975,7 @@ Python：`{success:false, code, message, data}`，HTTP 200；五位数，同 fin
 | 区域 | 组件 | 说明 |
 |---|---|---|
 | 筛选栏 | `Input.Search`、`Select` ×2、时间区间浮层（`DatePicker.RangePicker`，标签显示 All time / From X / X – Y） | 搜索框占位文字「Search by meeting ID, title or company」（7 #Q67）；类型：All meeting types + 5 种；状态：All statuses / Passed / Pending（7 #Q25d） |
-| 表格 | antd `Table`（服务端分页） | Meeting（标题链接 + `<fireflies_id> · <n> min`）、Time（单列合并）、AI Meeting Type（蓝标签，Unknown 灰）、Companies（逗号分隔，超宽省略号；GS → LP 没有公司时显示「Fund-level」）、Status（✓ Passed 绿 / ◷ Pending 琥珀色 `#ab7c2e` 字、`#faecd9` 底，同设计稿，悬停显示两态说明，白底细边框、无箭头；不旁注 Pending 原因）、Review 链接 |
+| 表格 | antd `Table`（服务端分页） | Meeting（标题链接 + `<fireflies_id> · <n> min`）、Time（单列合并）、AI Meeting Type（蓝标签，Unknown 灰）、Companies（逗号分隔，超宽省略号；GS → LP 没有公司时显示「Fund-level」）、Status（✓ Passed 绿 / ◷ Pending 琥珀色 `#ab7c2e` 字、`#faecd9` 底，同设计稿；悬停不弹说明——设计稿里的两态说明已去掉，用户决定 2026-12-01；不旁注 Pending 原因）、Review 链接 |
 
 状态：空列表「No meetings match your search.」。从 PG-02 回来时恢复查询条件（4.2「视图记忆」）。
 

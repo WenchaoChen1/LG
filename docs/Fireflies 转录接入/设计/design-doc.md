@@ -1322,7 +1322,7 @@ Failed / Disconnected --Link 成功 或 Sync 成功--> Connected
 | Time | **单列合并** `Jul 15, 2026 · 10:00 AM` |
 | AI Meeting Type | 蓝色标签；`Unknown` 灰色 |
 | Companies | 已采纳的公司名，逗号分隔；宽度不够用 `...` 截断 |
-| Status | `Passed` 绿 / `Pending` 琥珀色（同设计稿：金棕字、浅米底），不旁注原因（9.4.2） |
+| Status | `Passed` 绿 / `Pending` 琥珀色（同设计稿：金棕字、浅米底），不旁注原因（9.4.2）；鼠标悬停不弹说明 |
 | 行末 | `Review` 链接 |
 
 会议名与 `Review` 都进该会议详情页（9.5）。
