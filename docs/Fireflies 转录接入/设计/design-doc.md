@@ -1368,18 +1368,20 @@ Failed / Disconnected --Link 成功 或 Sync 成功--> Connected
 
 | 情况 | 文案 |
 |---|---|
-| 必填项没齐（见下表） | `Please complete {名称}, then re-extract once Start Extraction is active.`；只缺一项直接写名称，缺多项按下表顺序放进方括号，如 `Please complete [AI Meeting Type, Participants, Speakers], …` |
-| GS → 创始人选了多于一家 Company | `Please keep only one Company for a GS → Founder meeting, then re-extract once Start Extraction is active.` |
+| 必填项没齐（见下表） | `Please {要做的事}, then re-extract once Start Extraction is active.`：还没做的按下表顺序连成一句，一条直接写，两条用 `and` 连，三条写成 `A, B and C` |
 | `Pending` 会议的矩阵里有跨公司内容待审 | `Please complete the authorization for the cross-company content.` |
 
-第一条里的必填项与名称（与 Start Extraction 的必填项同一份；类型与 Company 不会同时缺，所以最多同时列三项）：
+第一条里要做的事（与 Start Extraction 的必填项同一份；后三条互斥，所以最多同时三条）：
 
-| 顺序 | 缺什么 | 提示里的名称 |
+| 顺序 | 情况 | 句子里写成 |
 |---|---|---|
-| 1 | AI Meeting Type 为 `Unknown` | `AI Meeting Type` |
-| 2 | GS → 创始人没有 Company | `Company` |
-| 3 | 有未识别的参会人（9.5.5） | `Participants` |
-| 4 | 有未对上的说话人（9.5.5） | `Speakers` |
+| 1 | 有未识别的参会人（9.5.5） | `identify all participants` |
+| 2 | 有未对上的说话人（9.5.5） | `link all unmapped speakers` |
+| 3 | AI Meeting Type 为 `Unknown` | `complete AI Meeting Type` |
+| 3 | GS → 创始人没有 Company | `complete Company` |
+| 3 | GS → 创始人选了多于一家 Company | `keep only one Company for a GS → Founder meeting` |
+
+例：只缺类型 `Please complete AI Meeting Type, then re-extract once Start Extraction is active.`；三条都有 `Please identify all participants, link all unmapped speakers and complete AI Meeting Type, then re-extract once Start Extraction is active.`。文案里不带方括号（需求写法里的 `[]` 只表示这里是变量）。
 
 不提示的情况：
 
