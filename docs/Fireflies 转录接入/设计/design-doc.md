@@ -343,7 +343,7 @@ GS 内部与 GS → Partner 没有基金层：绑不到公司的内容不写 1b�
 >
 > **没有 `Flagged` 状态**：反推公司只采高置信度，低置信度一律 `Pending`。
 >
-> **Pending 不显示原因**：管理员按就地提示处理——参会人的未识别红点、未对上的说话人、会议信息卡左上角的提示（缺的必填项、GS → 创始人多于一家公司、有跨公司内容待审，9.5.1，开发设计 7 #Q78）、矩阵里未勾选的行（9.4.2）。已知：AI 识别失败、到场 Founder 归属不到这两类没有就地提示，只能看到 Start Extraction 可点。
+> **Pending 不显示原因**：管理员按就地提示处理——参会人的未识别红点、未对上的说话人、会议信息卡左上角的提示（缺的必填项——含未识别的参会人与未对上的说话人、GS → 创始人多于一家公司、有跨公司内容待审，9.5.1，开发设计 7 #Q78、#Q94）、矩阵里未勾选的行（9.4.2）。已知：AI 识别失败、到场 Founder 归属不到这两类没有就地提示，只能看到 Start Extraction 可点。
 
 **后台加工中不另设状态**：新会议识别与自动提取跑完前不进 Summary Records，Raw Data 照常可见（Cheat Sheet 增改后的重跑不同：会议保持 `Pending` 留在列表里，详情页显示提取中，9.9.3）；中断由 SQS 重投接手、从头重跑，本次产出全部作废，最多 N 次（SQS 最大接收次数），仍没跑完的交定时清扫（开发设计 P1、7 #Q13）；Start Extraction 超时同该次提取作废（6.11），死信或过期、首轮停在半路的会议也交定时清扫（开发设计 7 #Q12）；不给 Pending 会议设超时。
 
@@ -1342,7 +1342,7 @@ Failed / Disconnected --Link 成功 或 Sync 成功--> Connected
 
 没有 `Flagged` 状态（1.10）；仅凭 Cheat Sheet `Founder` 的 GS → 创始人会议的人工复核由「待识别 · 定不出公司」承接。
 
-**Pending 原因不显示**：列表与详情页都只显示 Pending、不按原因筛（开发设计 7 #Q25d）；详情页不列子原因与剩余标签数，`Confirm & Apply Routing` 置灰时不弹悬停提示；只在会议信息卡左上角给一行提示，覆盖缺必填项、GS → 创始人多于一家公司、有跨公司内容待审三种情况（9.5.1，开发设计 7 #Q78）。处理方式：待识别——补参会人、类型或公司后点 Start Extraction；待确认专家——点参会人标签打开专家确认框，留下或删掉建议标签后保存（9.5.6），再点 `Confirm & Apply Routing`；待审核——在矩阵勾选要放行的行后点 `Confirm & Apply Routing`。一场会可能同时有待确认专家与待审核。
+**Pending 原因不显示**：列表与详情页都只显示 Pending、不按原因筛（开发设计 7 #Q25d）；详情页不列子原因与剩余标签数，`Confirm & Apply Routing` 置灰时不弹悬停提示；只在会议信息卡左上角给一行提示，覆盖缺必填项（类型、公司、未识别的参会人、未对上的说话人）、GS → 创始人多于一家公司、有跨公司内容待审三种情况（9.5.1，开发设计 7 #Q78、#Q94）。处理方式：待识别——补参会人、类型或公司后点 Start Extraction；待确认专家——点参会人标签打开专家确认框，留下或删掉建议标签后保存（9.5.6），再点 `Confirm & Apply Routing`；待审核——在矩阵勾选要放行的行后点 `Confirm & Apply Routing`。一场会可能同时有待确认专家与待审核。
 
 **待识别的子原因与下一步**（页面不展示，API-21 现算返回）：参会人或说话人未识别 → Participants（9.5.5）；类型未判出或改为 `Unknown` → 类型下拉（9.5.2）；GS → 创始人关联多家或定不出公司 → Company（9.5.3）；到场 Founder 归属不到 → 确属别家直接点 Start Extraction，名册写法不同在 Participants 改其 Organization（2.1）；P1 / P8 / 提取失败 → 补齐后点 Start Extraction（6.11）。
 
@@ -1364,20 +1364,30 @@ Failed / Disconnected --Link 成功 或 Sync 成功--> Connected
 | Portfolio | 多选标记；GS → 创始人只读显示公司所属 Portfolio（9.5.4） |
 | Participants | 参会人胶囊标签（9.5.5、9.5.6） |
 
-**左上角提示**（卡片左上、Start Extraction 按钮左侧，金色 `#daa758`、14px；开发设计 7 #Q78）：整张卡的提示只放这一行，Pending 徽章旁、Company 与 Portfolio 下方都不放。同时满足多条时显示下表靠前的一条，都不满足就留空。
+**左上角提示**（卡片左上、Start Extraction 按钮左侧，金色 `#daa758`、14px；开发设计 7 #Q78、#Q94）：整张卡的提示只放这一行，Pending 徽章旁、Company 与 Portfolio 下方都不放。同时满足多条时显示下表靠前的一条，都不满足就留空。
 
 | 情况 | 文案 |
 |---|---|
-| 必填项没选：AI Meeting Type 为 `Unknown`，或 GS → 创始人没有 Company | `Please complete AI Meeting Type, then re-extract once Start Extraction is active.`（缺 Company 时字段名换成 `Company`）；缺多项时放进方括号 `Please complete [A, B], …`（现有两项不会同时缺） |
+| 必填项没齐（见下表） | `Please complete {名称}, then re-extract once Start Extraction is active.`；只缺一项直接写名称，缺多项按下表顺序放进方括号，如 `Please complete [AI Meeting Type, Participants, Speakers], …` |
 | GS → 创始人选了多于一家 Company | `Please keep only one Company for a GS → Founder meeting, then re-extract once Start Extraction is active.` |
 | `Pending` 会议的矩阵里有跨公司内容待审 | `Please complete the authorization for the cross-company content.` |
 
+第一条里的必填项与名称（与 Start Extraction 的必填项同一份；类型与 Company 不会同时缺，所以最多同时列三项）：
+
+| 顺序 | 缺什么 | 提示里的名称 |
+|---|---|---|
+| 1 | AI Meeting Type 为 `Unknown` | `AI Meeting Type` |
+| 2 | GS → 创始人没有 Company | `Company` |
+| 3 | 有未识别的参会人（9.5.5） | `Participants` |
+| 4 | 有未对上的说话人（9.5.5） | `Speakers` |
+
 不提示的情况：
 
-- 把类型主动改成 `Unknown`：这是撤下会议，下一步不是重新提取，不提示补类型，整行留空。
+- 把类型主动改成 `Unknown`：这是撤下会议，下一步不是重新提取，不提示补必填项（含参会人与说话人），整行留空。
 - 提取进行中：整行留空，按钮、Scrub Status、矩阵都已显示提取中。
-- 跨公司那条另外在这些时候不显示：会议不是 `Pending`、证词补抽进行中、页头类型 / 公司或参会人有还没提取的改动。
-- 参会人未识别、有未对上的说话人、有待确认的专家建议标签：不在这里提示，看参会人胶囊上的标记（9.5.5、9.5.6）。
+- 跨公司那条另外在这些时候不显示：会议不是 `Pending`、证词补抽进行中、页头类型 / 公司或参会人有还没提取的改动。它不会与参会人、说话人那两项同时出现：有未识别的人或未对上的说话人时不提取，矩阵是空的。
+- 有待确认的专家建议标签：不在这里提示，看参会人胶囊上的徽标（9.5.6）；它卡的是 `Confirm & Apply Routing`，不是 Start Extraction。
+- 到场 Founder 归属不到关联公司、AI 识别失败：这两种本身不提示；必填项齐全时 Start Extraction 直接可点（见下），不齐时照第一条提示缺的项。
 - Start Extraction 何时激活：不另写说明，规则见下。
 
 **Start Extraction**（《Summary Records》+《会议内容提取规则》III）：
