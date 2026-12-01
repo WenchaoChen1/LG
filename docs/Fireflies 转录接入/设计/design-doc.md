@@ -673,7 +673,7 @@ LP 谈的基金募资难易、出资意愿与节奏也归「融资」（写在 F
 | 版本 | 空间 | 正文 |
 |---|---|---|
 | 匿名版 | `(APP, EXPERT_TESTIMONY, organization_id)` | 匿名内容 + 首行 `Expertise: <expertise tag> · Meeting <YYYY-MM-DD HH:MM> UTC`（当日无专长标签时只有 `Meeting …`） |
-| 署名版 | `(ADMIN, EXPERT_TESTIMONY, organization_id)` | **同一份匿名内容** + 首行 `Source: <Organization> <Role> <Name> · Meeting <YYYY-MM-DD HH:MM> UTC` |
+| 署名版 | `(ADMIN, EXPERT_TESTIMONY, organization_id)` | **同一份匿名内容** + 首行 `Source: <Name> (Role: <Role>) at <Organization> · Meeting <YYYY-MM-DD HH:MM> UTC`（人名在前，角色带 `Role:` 标签，组织用 `at` 接；没有组织时不写 `at <Organization>`。例：`Source: Katherine Moss (Role: LP) at Pinnacle Bank · Meeting 2026-10-21 15:30 UTC`。用户决定 2026-12-01） |
 
 两版正文相同（均已实体剥离），只差程序附加的首行，LLM 只抽一次；两行取自同一 Cheat Sheet 版本。**匿名版不写角色**（需求：不向 Founder 展示来源信息，只给内容与专长标签）。已知：会议时间加专长标签可能让创始人反推出说话人（开发设计 7 #Q74）。
 
@@ -2065,7 +2065,7 @@ Multiples、Buyer behavior、Exit trends、Software usage、Commercial buying be
 |---|---|
 | 专家判定 | 会议日期生效的版本带至少一个标签即为专家（1.11） |
 | 证词抽取类别 | 每位专家只抽他会议当日生效版本的全部标签对应的内容，类别即标签（2.5、6.8（P5），开发设计 7 #Q85） |
-| 专家证词来源行 | 匿名版首行 `Expertise: <expertise tag> · Meeting <YYYY-MM-DD HH:MM> UTC`；署名版首行 `Source: <Organization> <Role> <Name> · Meeting <YYYY-MM-DD HH:MM> UTC`（3.4） |
+| 专家证词来源行 | 匿名版首行 `Expertise: <expertise tag> · Meeting <YYYY-MM-DD HH:MM> UTC`；署名版首行 `Source: <Name> (Role: <Role>) at <Organization> · Meeting <YYYY-MM-DD HH:MM> UTC`（3.4） |
 | 专家推测的建议标签 | 只就此人还没有的标签推测（字典全部 − 已有 − 已拒绝），主张直接归到最贴切的一个（1.11、6.10（P7），开发设计 7 #Q85） |
 
 **不参与会议类型判定**：GS → Partner 只看角色（5.1）。
