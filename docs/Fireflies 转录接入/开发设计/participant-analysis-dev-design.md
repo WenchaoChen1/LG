@@ -17,6 +17,7 @@
 - **Cheat Sheet 忽略有效期**：邮箱在名册任一版本里出现过就算已维护。
 - **Pending = 待识别 + 待确认专家**，并各自单列一列：两类都能靠维护人员名单推进（待识别补身份；待确认专家把建议的专长标签维护进此人的 Cheat Sheet，会议重跑后不再需要确认）。待审核等的是管理员在详情页确认，不计入 Pending 列（仍计入会议总数）。
 - **待确认专家只给被建议为专家的那位计数**：同场的其他受邀人不计，因为要维护的是他的名册。待识别仍按会议数（会议里有这个邮箱就算）。
+- **展开看会议**（2026-12-01 用户定）：每行邮箱可展开，列出他受邀的会议（时间、标题、Fireflies ID、状态）。加 Status 列；标题带跳转链接；展开区不加状态筛选。
 
 流程：
 
@@ -29,11 +30,16 @@ Python participant_analysis_service
   ① 几个单表查询取数，在内存里按邮箱数会议：会议总数 / 待识别 / 待确认专家 / Passed / Invalid
   ② 用识别链的现成匹配把邮箱分成已维护、未维护
   ③ 取所选 Tab → 搜索 → 排序 → 分页
+
+  点某行邮箱前的 + 展开
+        │ GET /api/ai/fireflies/participant-analysis/meetings
+        ▼
+  按邮箱查受邀名单取一页会议（走索引）→ 补这几场会的状态。不重算上面的统计
 ```
 
 ## 1. 数据库
 
-不新增表，不改表，不加索引。只读下面这些：
+不新增表，不改表，不加索引（展开行按邮箱查会议用现成的 `idx_ff_meeting_meta_info_participants_gin`）。只读下面这些：
 
 | 数据 | 来源 |
 |---|---|
@@ -70,7 +76,7 @@ Meetings 可能大于 Pending + Passed + Invalid，差的是：首轮还在处�
 1. 页头：标题 Participant Analysis，一句说明。
 2. 筛选行：Organization（`OrganizationSelect`，同会议导入页，必选）；Email 搜索框（邮箱或域名的一段，不分大小写）。
 3. Tab：`Unmaintained (n)`、`Maintained (n)`，括号里是该租户各自的邮箱数。默认 Unmaintained。
-4. 表格 + 分页（每页 50）。
+4. 表格 + 分页（每页 50）。每行最左边有展开按钮，见下「展开行」。
 
 表格列：
 
@@ -88,6 +94,25 @@ Meetings 可能大于 Pending + Passed + Invalid，差的是：首轮还在处�
 默认排序：Pending 降序，相同再按 Meetings 降序、Email 升序。点列头换排序列，只支持降序 / 升序两态。
 
 状态：没选租户时表格空态提示先选 Organization；加载中表格 loading；接口失败在表格上方显示错误条，不弹全局错误。
+
+**展开行**（API-D3）：
+
+- 展开按钮在 Email 左边，`+` 展开、`−` 收起；可以同时展开多行。
+- 第一次展开才请求，带加载中状态；收起再展开不重新请求。
+- 翻页、换排序、搜索、切 Tab、换租户后，展开的行全部收起。
+- 请求失败在展开区内显示错误和 Retry，不影响外层表格。
+- 展开区自己分页：每页 10 场，会议时间从新到旧，右下角小号页码和总场数；不超过一页不显示页码。
+
+展开区的列：
+
+| 列 | 说明 |
+|---|---|
+| Date | 会议开始时间，UTC，格式同 Summary Records 列表（`Jul. 15, 2026 at 10:52 a.m. UTC`） |
+| Title | 会议标题，新标签页打开：Passed / Pending 的会议去会议详情页（`/fireflies/meetings/:meetingId`）；Invalid 与还没处理完的会议没有详情页，去原文页（`/fireflies/transcripts/:meetingId`）。没有标题显示 `—` |
+| Fireflies ID | 原样显示，不带链接 |
+| Status | `Passed` / `Pending · 原因`（`To identify`、`To confirm expert`、`To review`，可以有多个）/ `Invalid` / `Not processed`（首轮没跑完或还没有状态） |
+
+Status 是会议本身的状态，和外层的数字不是一一对应：外层 To confirm expert 只数此人本人被建议为专家的会议，展开区里待确认专家的会议可能更多；只剩待审核的 Pending 会议外层不计入 Pending 列，展开区照常显示。
 
 ## 3. 接口
 
@@ -121,18 +146,48 @@ Meetings 可能大于 Pending + Passed + Invalid，差的是：首轮还在处�
 
 错误码沿用 Fireflies 现有口径：没有 token 或不是 PGM / SA `40300`，调 Java 取当前用户失败 `50200`。
 
+### API-D3 某个邮箱受邀的会议
+
+`GET /api/ai/fireflies/participant-analysis/meetings`
+
+**权限**与租户口径同 API-D2。
+
+**查询参数**：
+
+| 参数 | 类型 | 说明 |
+|---|---|---|
+| `organizationId` | string | 页面总会传；为空取会话租户 |
+| `email` | string | 必填；受邀邮箱，服务端去空白、转小写后按整个邮箱匹配 |
+| `page` / `pageSize` | int | 默认 1 / 10，`pageSize` 上限 50 |
+
+**响应** `data`：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `total` | int | 受邀名单里有这个邮箱的会议数 |
+| `items[].meetingId` | string | 会议 id，前端拼跳转链接用 |
+| `items[].firefliesId` | string | Fireflies ID |
+| `items[].title` | string \| null | 会议标题 |
+| `items[].startedAt` | string | 会议开始时间，`yyyy-MM-dd HH:mm:ss`，UTC（同 Summary Records） |
+| `items[].status` | string \| null | `PASSED` / `PENDING` / `INVALID`；首轮没跑完或还没有状态行为 null |
+| `items[].pendingReasons` | string[] | `TO_IDENTIFY` / `TO_CONFIRM_EXPERT` / `TO_REVIEW`，按这个顺序；只在 `PENDING` 时有值 |
+
+按会议时间从新到旧，时间相同按会议 id。错误码同 API-D2；缺 `email` 或分页参数越界是 HTTP 422。
+
 ## 4. 实现
 
 ### 4.1 Python（`source/fireflies/`）
 
 | 层 | 文件 | 内容 |
 |---|---|---|
-| 路由 | `interfaces/routes/participant_analysis_routes.py`（新），在 `routes/__init__.py` 挂上 | API-D2，只做参数接收与信封 |
+| 路由 | `interfaces/routes/participant_analysis_routes.py`（新），在 `routes/__init__.py` 挂上 | API-D2、API-D3，只做参数接收与信封 |
 | VO | `interfaces/vo/participant_analysis/response.py`（新） | 响应模型（GET，查询参数在路由上声明） |
 | DTO | `application/dto/participant_analysis_dto.py`（新） | 查询入参（含排序取值）、行、分页结果 |
 | 服务 | `application/service/participant_analysis_service.py`（新） | 主方法只做鉴权、定租户；统计在 `_build_page` 里平铺，见下 |
 | 仓储 | `meeting_meta_info_repository.list_participants_by_organization`（新方法） | 本租户全部会议的 `(meeting_id, participants)` |
 | 仓储 | `meeting_state_repository.list_statuses`（新方法） | 本租户全部会议的状态、Pending 原因、识别结论 |
+| 仓储 | `meeting_meta_info_repository.count_by_participant` / `page_by_participant`（新方法，API-D3） | 受邀名单里有某个邮箱的会议数、其中一页（`participants @> '["邮箱"]'`，会议时间倒序） |
+| 仓储 | `meeting_state_repository.list_by_meeting_ids`（已有，API-D3） | 这一页会议的状态 |
 | 仓储 | `expert_candidate_repository.list_pending_meeting_participants`（新方法） | 本租户未处理的建议标签落在哪些 `(meeting_id, participant_id)` 上 |
 | 仓储 | `meeting_participant_repository.list_by_ids`（已有） | 被建议的参会人的邮箱 |
 | 仓储 | `cheat_sheet_repository.list_all_emails`（新方法） | 本租户全部版本的邮箱集合（小写） |
@@ -148,6 +203,8 @@ Meetings 可能大于 Pending + Passed + Invalid，差的是：首轮还在处�
 
 不在仓储里写跨表关联：`standards/architecture.md` 1.4 规定仓储只做单表访问，关联在 service 里做。代价见第 5 节。
 
+服务方法 `list_participant_meetings(query, *, auth_token)`（API-D3）：鉴权、定租户，然后在工作线程里 `_load_meetings`——邮箱去空白转小写 → 数总数 → 取一页会议 → 按这一页的会议 id 取状态 → `_meeting_dto` 定每场的状态（有 `meeting_status` 用它，Pending 带排好序的原因；没有状态且识别结论是 `NO_SUBSTANCE` 为 `INVALID`；其余为空）。Invalid 的判定与统计共用 `_is_invalid`。
+
 ### 4.2 Web
 
 | 位置 | 改动 |
@@ -155,8 +212,9 @@ Meetings 可能大于 Pending + Passed + Invalid，差的是：首轮还在处�
 | `config/routes.ts` | 新增 `/devSupport/fireflies/participantAnalysis`（`hideInMenu: true`，同其他 devSupport 页） |
 | `pages/devSupport/_shell/DevSupportShell.tsx` | `NAV_GROUPS` 加一组 `fireflies`（Fireflies Management），含一项 Participant Analysis |
 | `pages/devSupport/fireflies/participantAnalysis/`（新） | `index.tsx`、页面组件、`hooks/useParticipantAnalysis.ts`（筛选、排序、分页、请求）、`index.less` |
-| `services/api/fireflies/firefliesAiApi.ts`、`request.ts`、`response.ts` | API-D2 的请求函数与类型 |
-| `services/service/fireflies/firefliesService.ts` | `listParticipantAnalysis`，`assertOk` 后返回 `data` |
+| 同上目录（API-D3） | `components/ParticipantMeetings.tsx`（展开区的小表格）、`hooks/useParticipantMeetings.ts`（展开区的请求与分页）、`utils/participantMeetings.ts`（状态文字、标题链到哪一页）；页面组件给表格加 `expandable`，展开状态受控 |
+| `services/api/fireflies/firefliesAiApi.ts`、`request.ts`、`response.ts`、`dto.ts` | API-D2、API-D3 的请求函数与类型 |
+| `services/service/fireflies/firefliesService.ts` | `listParticipantAnalysis`、`listParticipantMeetings`，`assertOk` 后返回 `data` |
 
 页面复用 devSupport 现成的 `PageHeader`、`FilterField`、`OrganizationSelect`。
 
@@ -178,17 +236,23 @@ Meetings 可能大于 Pending + Passed + Invalid，差的是：首轮还在处�
 
 对照：同样的数据用一条跨表聚合 SQL（展开受邀名单、左连状态表、按邮箱分组）是 0.13 / 0.8 / 3.9 秒，大约快一倍，但仓储里不允许跨表关联，没有采用。
 
+展开行（API-D3）不走上面的统计：按邮箱查受邀名单命中 GIN 索引，再按主键取一页会议的状态，耗时与租户的会议总数基本无关。
+
 ## 6. 测试
 
 | 端 | 文件 | 覆盖 |
 |---|---|---|
 | Python | `tests/fireflies/test_participant_analysis_service.py` | 各项会议数的口径（含待确认专家只算被建议的人）；分类按识别链顺序（GS 域名 > 平台用户 > 公司域名 > Cheat Sheet）；两个 Tab 互补；keyword、排序、分页；不是 PGM / SA 40300 |
 | Python | `tests/fireflies/test_participant_analysis_repositories.py` | 几个新单表查询的条件与绑定参数（只编译 SQL，不连库） |
-| Python | `tests/fireflies/test_participant_analysis_routes.py` | 参数默认值与透传、信封、`pageSize` 上限 |
-| Web | `firefliesService.test.ts` | `listParticipantAnalysis` 的参数与失败抛错 |
+| Python | `tests/fireflies/test_participant_analysis_routes.py` | 参数默认值与透传、信封、`pageSize` 上限；API-D3 另测缺 `email` 422 |
+| Python | 以上三份（API-D3） | 会议从新到旧、各种状态的判定、Passed 不带 Pending 原因、邮箱去空白转小写、分页、租户与权限；两个新查询的条件与排序 |
+| Web | `firefliesService.test.ts` | `listParticipantAnalysis`、`listParticipantMeetings` 的参数与失败抛错 |
+| Web | `participantAnalysis/hooks/useParticipantMeetings.test.tsx`、`utils/participantMeetings.test.ts` | 展开区的请求、翻页、失败重试、丢弃过期响应；状态文字与标题链接 |
+| Web | `participantAnalysis/hooks/useParticipantAnalysis.test.tsx` | 换租户、切 Tab、搜索、换排序、翻页后展开的行全部收起 |
 
 ## 7. 不做
 
 - 不在页面上直接维护人员（去 Cheat Sheet 或用户管理页维护）。
 - 不加"本人未识别"列（这个邮箱自己在多少场 Pending 里没被认出）：讨论过，暂不做。
 - 不做导出、不按域名汇总。
+- 展开区不加状态筛选、Fireflies ID 不带链接（2026-12-01 用户定）。
