@@ -363,14 +363,15 @@ Mark confirmed the pilot kickoff date; the call was cut short due to a connectio
 其他注意事项：
 
 - **公共邮箱不参与域名匹配。** gmail.com、outlook.com 等 23 个公共邮箱域名不会按域名判断成 GS 或某家公司。
-- **说话人靠「姓名对邮箱前缀」挂到参会人。**
-  - 规则：先去掉 `(Unverified)`，再拿名、姓、名姓、姓名、首字母等组合，去对比邮箱 `@` 前面只保留字母后的部分。比如 `Mark Chen` 能对上 `mark@`、`markchen@`、`mchen@`、`mc@`。
+- **说话人靠姓名挂到参会人，分两步。**
+  - 先比姓名：说话人名和受邀参会人的已知姓名完全一样（忽略大小写、`(Unverified)` 和多余空格）就挂上。完整邮箱是 LG 用户、且不是本机构 GS 域名的，已知姓名是账号姓名（账号没填姓名的没有）；靠 Cheat Sheet 邮箱认出的，是名册姓名；按域名认出的人没有已知姓名（域名比 Cheat Sheet 先判，邮箱在 Cheat Sheet 里也一样）。
+  - 一个都没对上，再比邮箱前缀：先去掉 `(Unverified)`，再拿名、姓、名姓、姓名、首字母等组合，去对比邮箱 `@` 前面只保留字母后的部分。比如 `Mark Chen` 能对上 `mark@`、`markchen@`、`mchen@`、`mc@`。
   - 对不上的交给 P8；P8 也拿不准时，会议进 Pending。
-  - 所以 `Nora Kim` 配 `ceo@beta.io` 这种写法一定会走 P8。
+  - 所以 `Nora Kim` 配 `ceo@beta.io` 这种写法：`ceo@beta.io` 本身是账号姓名为 Nora Kim 的 LG 用户时能直接挂上；只靠域名认出时一定会走 P8。
 - **系统目前不支持以下匹配：**
   - HubSpot（MVP 跳过）；
   - 日历数据（没有存）；
-  - 按姓名直接匹配 Cheat Sheet：姓名只作为候选交给 P8，不会直接采纳。
+  - 按姓名直接匹配 Cheat Sheet：这里说的是按姓名认定一个人的身份（参会人邮箱没对上、或说话人不在受邀名单里时），姓名只作为候选交给 P8，不会直接采纳。上面「先比姓名」是把说话人挂到已经按邮箱认出的受邀参会人，两者不是一回事。
 
 ## 附录 C：现有两套用例的已知问题
 
@@ -391,5 +392,5 @@ Mark confirmed the pilot kickoff date; the call was cut short due to a connectio
 | F11 | 靠日历把 `Speaker 2` 对成 Paul | 系统不存日历数据，只能靠 P8 推断 |
 | F09-a/b、F20-b | 按姓名命中 Cheat Sheet | 姓名只作为候选，最终由 P8 判断 |
 | F01、F06、F24-a | 有专家建议的会议也是 Passed | 有未处理的建议标签时，会议停在 Pending（待确认专家）（设计 1.10） |
-| F14、F15、F19 | `ceo@beta.io` 这类邮箱的说话人能自动对上 | 身份能靠邮箱识别出来，但说话人名对不上 `ceo@` 这样的前缀，要靠 P8 才能对上 |
+| F14、F15、F19 | `ceo@beta.io` 这类邮箱的说话人能自动对上 | 身份能靠邮箱识别出来。邮箱本身是 LG 用户、且账号姓名与说话人名一致时能直接对上；只靠域名认出时，说话人名对不上 `ceo@` 这样的前缀，要靠 P8 才能对上 |
 | F06 | 正文提到的公司不关联 | GS → Partner 的会议会采纳正文提到的公司，需要核对 F06 的内容 |
