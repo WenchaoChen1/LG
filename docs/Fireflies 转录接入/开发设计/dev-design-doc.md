@@ -688,7 +688,7 @@ Java：`Result.fail(code, message, data)`，HTTP 200 + `success:false`；`messag
 | `FF_EMAIL_DOMAIN_INVALID` | API-11 | 域名校验不过；`message` 写明哪一个、什么原因 |
 | `FF_EXPERTISE_TAG_DUPLICATE` | API-13 | 标签重名 |
 | `FF_EXPERTISE_TAG_UNDELETABLE` | API-14 | 不可删；`message` 写明原因：预置 / 名册用过 / 有未处理专家标记 |
-| — | 全部 | 无权限沿用 `FfAccessSupport` 抛的 `BadRequestException`，不另设码；名册的有效期校验（To 早于 From、带来源会议时不含会议日期）同样抛 `BadRequestException`。名册重名不报错，自动加后缀（7 #Q46）；新建或编辑时邮箱已登记在别的条目（API-06 / 07 / 08，7 #Q49）同样抛 `BadRequestException`，`message` 写明邮箱登记在谁名下（如 `This email is already registered to Tom in the Cheat Sheet.`） |
+| — | 全部 | 无权限沿用 `FfAccessService` 抛的 `BadRequestException`，不另设码；名册的有效期校验（To 早于 From、带来源会议时不含会议日期）同样抛 `BadRequestException`。名册重名不报错，自动加后缀（7 #Q46）；新建或编辑时邮箱已登记在别的条目（API-06 / 07 / 08，7 #Q49）同样抛 `BadRequestException`，`message` 写明邮箱登记在谁名下（如 `This email is already registered to Tom in the Cheat Sheet.`） |
 
 Python：`{success:false, code, message, data}`，HTTP 200；五位数，同 financial_extract 的 `40400` 风格（API-33~36 例外，见通用约定）。
 

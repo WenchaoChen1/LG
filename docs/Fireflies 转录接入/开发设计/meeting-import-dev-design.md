@@ -65,7 +65,7 @@ Python 正常消费：识别 → 分类 → 提取（不改）
 
 **权限**：
 
-- 调用 `FfAccessSupport.assertPgmOrSuperAdmin()`，组织取 `resolveOrganizationId(organizationId)`，和 Sync now 相同。
+- 调用 `FfAccessService.assertPgmOrSuperAdmin()`，组织取 `resolveOrganizationId(organizationId)`，和 Sync now 相同。
 - 导入页总会传 `organizationId`。
 
 **请求体** `FfMeetingImportRequest`：
