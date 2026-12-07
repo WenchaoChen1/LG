@@ -92,8 +92,11 @@ devSupport 会议导入页（`/devSupport/firefliesImport`）导入的文件，�
 各列导入后的去向：
 
 - **Email** 填了的，进受邀名单（Fireflies 的 `participants`）。导入时转成小写；同一场会里同一个邮箱只能出现一次。
-- **Attended** 为 `yes` 的，进出席名单（Fireflies 的 `meeting_attendance`）。出席名单只记显示名，只作为 P8 的线索。
+- **Attended** 为 `yes` 的，进出席名单（Fireflies 的 `meeting_attendance`）。出席名单只记显示名。
+  - 出席了、但转录里一句话都没有的人算**旁听**。系统按显示名把他对到受邀邮箱（规则同说话人；另外，单个词的名字如 `Nico` 能对上 `nico.carlson@`）。
+  - 对不上的旁听会卡住会议：会议进 Pending，会议页上显示成 `显示名 · — (Unidentified)`，要管理员新建或关联人员后才能提取。所以「没受邀、但到场了」的人如果没有发言，这场会一定进 Pending；不想测这个场景，就给他写上邮箱，或让他在转录里说话。
 - **记录机器人不要写邮箱。** 真实数据里，机器人只出现在出席名单，不在受邀名单里。系统不会把机器人邮箱排除掉，写了邮箱就会被当成未识别的参会人，会议会进 Pending。
+  - 机器人的显示名要带系统认得的关键词，才不会被当成旁听：`Notetaker`、`Note Taker`、`Otter.ai`、`Read.ai`、`Fireflies`、`Fathom`、`Recorder`、`Meeting Notes`，或单独成词的 `Bot`。
 - **接入方式、在场时间、组织者都不导入。** 系统用不到这些信息；中途离场之类的情况，在转录里体现即可。
 
 ### 2.3 Summary
