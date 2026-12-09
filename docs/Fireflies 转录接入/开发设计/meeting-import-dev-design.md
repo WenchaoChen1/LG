@@ -99,7 +99,7 @@ Python 正常消费：识别 → 分类 → 提取（不改）
 |---|---|
 | `IMPORTED` | 写库成功，SQS 也拿到了消息 id |
 | `NOT_DISPATCHED` | 写库成功，SQS 没发出去或 `dispatched_at` 没写上。同一个 ID 原样再导，会整场重写后再发 |
-| `SKIPPED` | 本租户已有这个 ID，并且已经投递过，原文不动（`writeMeeting` 返回 null） |
+| `SKIPPED` | 本租户已有这个 ID，并且已经投递过，原文不动（`writeMeeting` 返回 null）；或已有的这场是待认领的会议：原文照常重写，待认领状态不变，不投递（开发设计 7 #Q104） |
 | `FAILED` | 写库抛异常。记 ERROR 日志（带 organizationId、firefliesId），响应里不带异常信息 |
 
 **处理逻辑**：在 `FfSyncServiceImpl` 新增 `importMeetings(organizationId, List<FfMeetingImportDTO>)`，主方法平铺各步：
@@ -107,7 +107,7 @@ Python 正常消费：识别 → 分类 → 提取（不改）
 1. 校验权限、取组织，取当前用户 id 和 traceId；组装 `PullContext(orgId, SYNC_NOW, userId, userId, traceId, null)`。
 2. 逐场处理，单场失败不影响后面的会议：
    1. `toTranscript(dto)`：先导出 `speakers`；每句的 `index` 取行序，`speakerId` 按名字查，`endTime` 取下一句的开始时间；`dateString` 取 `startedAt.toString()`。
-   2. 调现有的 `writeMeeting(transcript, context)`，拿到 meetingId。返回 null 记 `SKIPPED`，抛异常记 `FAILED`。
+   2. 调现有的 `writeMeeting(transcript, context)`，拿到 meetingId。返回 null 记 `SKIPPED`，抛异常记 `FAILED`。导入的上下文不带发起人域名名单，不做待认领判定，新会议的 `claim_pending` 为 `false`（开发设计 7 #Q104）。
    3. 调 `dispatchMeeting(meetingId, context)`：返回 true 记 `IMPORTED`，false 记 `NOT_DISPATCHED`。
 3. 写一条 INFO 汇总日志：organizationId、operator，以及各状态的场数。
 

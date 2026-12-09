@@ -64,6 +64,8 @@ Python participant_analysis_service
 
 Meetings 可能大于 Pending + Passed + Invalid，差的是：首轮还在处理（没有状态）的会议，以及只剩待审核的 Pending 会议。
 
+待认领的会议（发起人域名不在名单里、还没认领，开发设计 7 #Q104）不统计，也不出现在展开行里：它们不会被处理，里面的受邀人不需要维护。
+
 两个分项口径不同：To identify 按会议数，会议里只要有这个受邀邮箱就计 1，不区分卡住的是不是他本人；To confirm expert 只算他本人被建议为专家的会议。被建议的人不在那场会的受邀名单里（没有邮箱，或邮箱是 AI 对上名册得来的）时不计，也不出现在本页。待确认专家与待审核并存的会议照常计入，确认专家后它仍要等审核。
 
 ## 2. 页面
@@ -187,7 +189,7 @@ Status 是会议本身的状态，和外层的数字不是一一对应：外层 
 | VO | `interfaces/vo/participant_analysis/response.py`（新） | 响应模型（GET，查询参数在路由上声明） |
 | DTO | `application/dto/participant_analysis_dto.py`（新） | 查询入参（含排序取值）、行、分页结果 |
 | 服务 | `application/service/participant_analysis_service.py`（新） | 主方法只做鉴权、定租户；统计在 `_build_page` 里平铺，见下 |
-| 仓储 | `meeting_meta_info_repository.list_participants_by_organization`（新方法） | 本租户全部会议的 `(meeting_id, participants)` |
+| 仓储 | `meeting_meta_info_repository.list_participants_by_organization`（新方法） | 本租户全部会议（待认领的除外，7 #Q104）的 `(meeting_id, participants)` |
 | 仓储 | `meeting_state_repository.list_statuses`（新方法） | 本租户全部会议的状态、Pending 原因、识别结论 |
 | 仓储 | `meeting_meta_info_repository.count_by_participant` / `page_by_participant`（新方法，API-D3） | 受邀名单里有某个邮箱的会议数、其中一页（`participants @> '["邮箱"]'`，会议时间倒序） |
 | 仓储 | `meeting_state_repository.list_by_meeting_ids`（已有，API-D3） | 这一页会议的状态 |

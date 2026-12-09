@@ -1035,13 +1035,13 @@ PM / PGM 的判定（#22）走 Java 接口、透传用户 token，不读表。
 
 | # | 内容 | 位置 |
 |---|---|---|
-| 32 | **Fireflies Management 页与入口**（9.1）：web 页面与路由（四个 Tab）；入口在管理端头像下拉（开发设计 7 #Q14），按后端角色菜单显示：管理后台 Menu & Function Management 手工配一条顶层菜单，Roles Management 只挂给 PGM 与 SA 的角色，PM 因此不出菜单（同 ERL，不写迁移；7 #Q7） | web `config/routes.ts`、`src/layouts/BasicLayout.tsx`；管理后台菜单配置（上线配置） |
+| 32 | **Fireflies Management 页与入口**（9.1）：web 页面与路由（五个 Tab，第五个 Unclaimed Meetings 见 9.3.7）；入口在管理端头像下拉（开发设计 7 #Q14），按后端角色菜单显示：管理后台 Menu & Function Management 手工配一条顶层菜单，Roles Management 只挂给 PGM 与 SA 的角色，PM 因此不出菜单（同 ERL，不写迁移；7 #Q7） | web `config/routes.ts`、`src/layouts/BasicLayout.tsx`；管理后台菜单配置（上线配置） |
 
 ---
 
 ## 九、管理端功能
 
-> 本章覆盖 Fireflies Management 下的四个页面、Ask Goldie 下的 Goldie Base 页（9.11），以及改判重算、审计两条横切能力。提取与路由本身见第一~六章。
+> 本章覆盖 Fireflies Management 下的五个页面、Ask Goldie 下的 Goldie Base 页（9.11），以及改判重算、审计两条横切能力。提取与路由本身见第一~六章。
 >
 > **页面表达以设计稿为准**：本章写到的页面提示、旁注与徽标只说明要表达什么信息，具体文案、样式与呈现形式以设计稿为准。
 
@@ -1051,7 +1051,7 @@ PM / PGM 的判定（#22）走 Java 接口、透传用户 token，不读表。
 
 | 页面 | PGM（Goldie Base 两个 Tab 另含 PM） | Super Admin |
 |---|---|---|
-| Fireflies Management 下的管理页：Configuration、Raw Data、Summary Records、Cheat Sheet | 会话租户 | 右上角**组织树下拉切换租户**，样式与显示条件同 Portfolio Companies 页（组织树根下有子组织才显示）；接口带所选组织 id，后端不校验（开发设计 7 #Q17） |
+| Fireflies Management 下的管理页：Configuration、Raw Data、Summary Records、Cheat Sheet、Unclaimed Meetings | 会话租户 | 右上角**组织树下拉切换租户**，样式与显示条件同 Portfolio Companies 页（组织树根下有子组织才显示）；接口带所选组织 id，后端不校验（开发设计 7 #Q17） |
 | Ask Goldie 下 Goldie Base 的 Cross company content、Expert Testimony 两个 Tab | 会话租户（管理端一律，与 Goldie 召回一致，开发设计 7 #Q32） | 同左：会话租户，**不提供切换**；会话没有租户时各 Tab 为空 |
 
 **会议详情页按会议所属租户**：详情页及其写操作（Start Extraction、`Confirm & Apply Routing`、登记、专家确认、补抽重试、Company 下拉候选）一律按后端由会议 id 推出的租户执行；详情页不显示租户下拉，返回 Fireflies Management 时下拉切到该会议的租户（开发设计第 2 节）。
@@ -1061,10 +1061,11 @@ PM / PGM 的判定（#22）走 Java 接口、透传用户 token，不读表。
 | **Configuration** | Fireflies Management | 连没连上、上次同步什么时候 | 租户级连接配置 |
 | **Raw Data** | Fireflies Management | 原文拉到了吗、能不能用 | `ff_meeting_meta_info` / `ff_meeting_sentence`（`Invalid` 读 `ff_meeting_state.identification_result`） |
 | **Summary Records** | Fireflies Management | AI 判成了什么、路由对不对、要不要改 | `ff_meeting_meta_info` + `ff_meeting_state` 与识别结果（9.5.9）+ 中间表（9.6.6） |
-| **Cheat Sheet**（含专长标签维护） | Fireflies Management | 平台外的人是谁、谁是专家、哪些邮箱域名是本机构的 | 外部人员注册表 + 标签字典 + Email Domain（9.7、9.8） |
+| **Cheat Sheet**（含专长标签维护） | Fireflies Management | 平台外的人是谁、谁是专家、哪些邮箱域名是本机构的、哪些发起人域名的会议自动处理 | 外部人员注册表 + 标签字典 + Email Domain + Meeting Organizer Domain（9.7、9.8） |
+| **Unclaimed Meetings** | Fireflies Management | 哪些会议因发起人域名不在名单里而没处理、要不要认领 | `ff_meeting_meta_info` 中待认领的会议（9.3.7） |
 | **Goldie Base** | Ask Goldie | Goldie 回答的数据源：知识库文件、记忆、跨公司内容、专家证词 | `ai_file_registry` / `ai_rag_entry`（知识库 / Memory）；中间表 + `ff_meeting_meta_info`（两个新 Tab）；见 9.11 |
 
-Fireflies Management 四页以 Tab 组织，顺序：Summary Records（带 Pending 红点）· Configuration · Cheat Sheet · Raw Data。专长标签不设独立 Tab，在 Cheat Sheet 的 Expertise tags 下拉内维护（9.8）。
+Fireflies Management 五页以 Tab 组织，顺序：Summary Records（带 Pending 红点）· Configuration · Cheat Sheet · Raw Data · Unclaimed Meetings。专长标签不设独立 Tab，在 Cheat Sheet 的 Expertise tags 下拉内维护（9.8）。
 
 **跨公司内容在管理端有两处**：
 
@@ -1075,9 +1076,9 @@ Fireflies Management 四页以 Tab 组织，顺序：Summary Records（带 Pendi
 
 公司端与 PM 都能经 Goldie 召回审核放行后的跨公司内容，PM 也能在 Tab 里看到（第十章 #43）。
 
-**权限**：Fireflies Management 四页限本租户的 PGM / Super Admin，PM 看不到也改不了名册（第十章 #84）；例外：Raw Data Tab 另对受邀的公司端用户开放（9.3.6，第十章 #90）。Summary Records 即《会议内容提取规则》III 的「会议管理页」。
+**权限**：Fireflies Management 五页限本租户的 PGM / Super Admin，PM 看不到也改不了名册（第十章 #84）；例外：Raw Data Tab 另对受邀的公司端用户开放（9.3.6，第十章 #90）。Summary Records 即《会议内容提取规则》III 的「会议管理页」。
 
-**PM 与 PGM / SA 的判定**（Fireflies Management 四页与 Goldie Base 两个新 Tab 同用）：**PGM / SA = 管理端用户，且 superAdmin 或角色菜单含 `seeAllPortfolio`**；PM = 管理端其余用户。没挂该菜单的 Super Admin 在现有 `CompanyGroupServiceImpl.getIsGroupManager`（只看菜单码）下不算组管理员，本功能按 PGM / SA 处理。Java 把判定收成一个方法，Java 侧三页（Configuration、Cheat Sheet、Raw Data）直接用，并暴露给 Python（如 `/users/current` 加布尔字段），Python 据此给出可点标志 / 拒写；前端不自己判角色，用后端返回的标志位（如 `canManage`、按行的可点标志）。见第八章 #22。
+**PM 与 PGM / SA 的判定**（Fireflies Management 五页与 Goldie Base 两个新 Tab 同用）：**PGM / SA = 管理端用户，且 superAdmin 或角色菜单含 `seeAllPortfolio`**；PM = 管理端其余用户。没挂该菜单的 Super Admin 在现有 `CompanyGroupServiceImpl.getIsGroupManager`（只看菜单码）下不算组管理员，本功能按 PGM / SA 处理。Java 把判定收成一个方法，Java 侧三页（Configuration、Cheat Sheet、Raw Data）直接用，并暴露给 Python（如 `/users/current` 加布尔字段），Python 据此给出可点标志 / 拒写；前端不自己判角色，用后端返回的标志位（如 `canManage`、按行的可点标志）。见第八章 #22。
 
 职责不重叠：Raw Data 只对**原文**负责，Summary Records 只对**派生产物**负责（含跨公司内容的审核、授权与措辞修订），同一场会在两页各出现一次。
 
@@ -1122,6 +1123,7 @@ Fireflies Management 四页以 Tab 组织，顺序：Summary Records（带 Pendi
 | `consecutive_failures` | 连续失败次数，达阈值转 `Disconnected` |
 | `sync_started_at` | 非空即正在同步，定时与手动互斥靠它（9.2.6） |
 | `email_domains` | 本机构邮箱域名数组（9.7.7） |
+| `organizer_domains` | 会议发起人域名数组（9.7.8）；空 = 不过滤 |
 | `created_by` / `created_at` / `updated_by` / `updated_at` | 审计 |
 
 不存最近一次尝试的时间与失败原因（写 Java 应用日志）。物理字段以开发设计 J1 为准。
@@ -1190,14 +1192,14 @@ Failed / Disconnected --Link 成功 或 Sync 成功--> Connected
 | 增量依据 | `fromDate` / `toDate`（ISO 8601），起点取 `last_success_sync_at` 往前回看 72 小时（可配） |
 | 分页 | `limit` **上限 50**，配合 `skip` |
 | 首次回溯 | 最近 14 天；换账号同样回溯（9.2.6） |
-| 入库门槛 | 只入库已处理完的会议（`meeting_info.summary_status = processed`）；未处理完的本次跳过、靠下次回看补上，超出回看窗口的不再拉（开发设计 J2）。入库的会议不论有没有句子都投递给 Python（第八章 #30） |
+| 入库门槛 | 只入库已处理完的会议（`meeting_info.summary_status = processed`）；未处理完的本次跳过、靠下次回看补上，超出回看窗口的不再拉（开发设计 J2）。入库的会议不论有没有句子都投递给 Python（第八章 #30）；发起人域名不在名单里的先不投递，等认领（9.3.7） |
 | 出错 | 单场返回 `errors`：该场本次不入库、靠回看重拉，不计入连续失败；整次查询失败才计入；鉴权错误转 `Failed` |
 | 限流 | 429 中止本次、不推进游标，不计入连续失败 |
 | 触发 | 每日定时 + Sync now，同一入口 |
-| 不过滤 | 不按 `privacy` / `shared_with` 过滤，私密与他人共享进来的会议照常入库；不想用的在 Summary Records 取消全部勾选（9.9.2） |
+| 不过滤 | 不按 `privacy` / `shared_with` 过滤，私密与他人共享进来的会议照常入库；不想用的在 Summary Records 取消全部勾选（9.9.2）。按发起人域名的过滤见 9.3.7：只决定处不处理，原文照常入库 |
 | 删除 | 不做删除对账：Fireflies 侧删掉的会议，LG 已入库的原文与产物保留 |
 
-**幂等**：业务唯一键 `(organization_id, Fireflies id)`，两个租户接同一 workspace 各存一份。回看重拉到的会：已进入识别（`dispatched_at` 非空，第八章 #30）的不改原文、不重跑，按 `content_hash` 比对有变时写一条 Java 警告日志（不进审计表，9.10.2）；尚未投递成功的整场重写（upsert 元信息、逐句先删后插），补投后按首次入库走识别。
+**幂等**：业务唯一键 `(organization_id, Fireflies id)`，两个租户接同一 workspace 各存一份。回看重拉到的会：已进入识别（`dispatched_at` 非空，第八章 #30）的不改原文、不重跑，按 `content_hash` 比对有变时写一条 Java 警告日志（不进审计表，9.10.2）；尚未投递成功的整场重写（upsert 元信息、逐句先删后插；待认领的会议同样重写，但不投递、待认领状态不变，9.3.7），补投后按首次入库走识别。
 
 #### 9.3.2 数据模型
 
@@ -1215,7 +1217,9 @@ Failed / Disconnected --Link 成功 或 Sync 成功--> Connected
 | `attendance` | `meeting_attendance` | `[{name, join_time, leave_time}]`；Raw Data 照原样显示，并作 P8 的出席线索；与邮箱无对应、不作参会人姓名（1.9，第十章 #92） |
 | `speakers` | `speakers` | `[{id, name}]`，`speaker_id` 的解析依据 |
 | `overview` | `summary.overview` | GS → 创始人摘要与 KB 正文的来源（1.3 / 2.3），在同一列表查询里加 `summary { overview }`；可能为空 |
-| `organizer_email` | `organizer_email` | 会议发起人（日历邀请的组织者）邮箱，转小写，可能为空。sprint124 起入库，此前入库的会议为空；目前没有逻辑读，为后续功能先存（开发设计 7 #Q102） |
+| `organizer_email` | `organizer_email` | 会议发起人（日历邀请的组织者）邮箱，转小写，可能为空。sprint124 起入库，此前入库的会议为空；拉取入库时按它的域名判会议要不要等认领（9.3.7），别处不读（开发设计 7 #Q102、#Q104） |
+| `claim_pending` | 我方写入 | 是否待认领（9.3.7）：拉取首次入库时按发起人域名判定，认领后改回否；待认领的会议不投递、不处理 |
+| `claimed_by` | 我方写入 | 认领人；自动处理的会议为空。认领时间不另存，看 `dispatched_at` |
 | `dispatched_at` | 我方写入 | 经 SQS 交给 Python 识别的时间（第八章 #30）；非空即「已进入识别」 |
 | `content_hash` | 我方计算 | 逐句与元信息的摘要哈希，供已投递会议回看重拉时比对（9.3.1） |
 | `created_at` | 我方写入 | 首次入库时间（会议行只在首次拉到时插入，之后更新同一行）。列表 `Ingested at` 与原文页 `captured` 读它 |
@@ -1250,6 +1254,8 @@ Failed / Disconnected --Link 成功 或 Sync 成功--> Connected
 > **量级**：约 448 句/场，是本方案最大的表；不分区，`(meeting_id, sentence_order)` 唯一索引够用，过千万再评估。
 
 #### 9.3.3 列表
+
+待认领的会议（9.3.7）不在本列表里，管理端和公司端都一样。
 
 | 列 | 取值 |
 |---|---|
@@ -1307,9 +1313,9 @@ Failed / Disconnected --Link 成功 或 Sync 成功--> Connected
 
 | 谁 | 能看什么 |
 |---|---|
-| **PGM / Super Admin** | 本租户全部会议 |
+| **PGM / Super Admin** | 本租户全部会议；待认领的在 Unclaimed Meetings 里看（9.3.7） |
 | **Portfolio Manager** | **不可见**：菜单不出，接口同样拒绝 |
-| **创始人本人**（公司端） | 仅自己受邀（账号邮箱在 `participants` 内）的会议的列表项与详情；会议所属租户须是其会话机构或其任一上级（第十章 #95；无关租户与下级机构的会议看不到） |
+| **创始人本人**（公司端） | 仅自己受邀（账号邮箱在 `participants` 内）的会议的列表项与详情；会议所属租户须是其会话机构或其任一上级（第十章 #95；无关租户与下级机构的会议看不到）；待认领的会议看不到，认领后才能看（9.3.7） |
 | 同公司未受邀的公司端用户（含 Company Admin） | 不可见（第十章 #66） |
 
 **"本人参加过"**：账号邮箱出现在该场 `participants` 中（忽略大小写；Java 的 Raw Data 与 Python 的 Source 列同一口径，同 1.9 完整邮箱匹配）。**姓名回退匹配（1.8）命中的不算**。Cheat Sheet 的 `Founder` 没有账号，无从查看。
@@ -1317,6 +1323,43 @@ Failed / Disconnected --Link 成功 或 Sync 成功--> Connected
 **公司端入口**（第十章 #90）：同在 Fireflies Management 页，只显示 Raw Data 一个 Tab，其余 Tab 不显示、接口拒绝；入口放头像下拉，在订阅条件之外、所有公司端用户都显示（开发设计 7 #Q15）；不显示租户切换下拉。列表与搜索只含会议所属租户是会话机构或其上级、且账号邮箱在 `participants` 中的会议；详情接口按会议 id 逐场校验。会话租户取会话的 `organization_id`（第八章 #14）。
 
 **留存**：**永久留存**，不随派生产物重算而删除；幂等重写只发生在进入识别之前（9.3.1），不改 `created_at`。
+
+#### 9.3.7 按发起人域名过滤与认领
+
+2026-12-09 用户决定（第十章 #97），实现细节见 [发起人域名与认领开发设计](../开发设计/organizer-domain-claim-dev-design.md)。
+
+一个 Fireflies 工作区里会混着不属于本租户业务的会议。只有发起人邮箱域名在名单里的会议自动处理，其余照样入库、先不处理，等管理员认领。
+
+**判定**：拉取首次入库时判一次，发起人取 `organizer_email`。
+
+| 情况 | 结果 |
+|---|---|
+| 名单（9.7.8）为空 | 自动处理，等于不过滤 |
+| 发起人邮箱的域名在名单里 | 自动处理 |
+| 域名不在名单里，或会议没有发起人邮箱 | 待认领 |
+
+域名完全相等才算，子域名不算。名单之后的增删不追溯，已入库的会议不重判。devSupport 导入的会议不判定，直接自动处理。
+
+**待认领的会议**只有原文，不识别、不提取：
+
+| 位置 | 表现 |
+|---|---|
+| Summary Records、Raw Data（管理端与公司端） | 不出现 |
+| 原文页 | PGM / Super Admin 可看；受邀的公司端用户看不到 |
+| Unclaimed Meetings Tab | 列出本租户全部待认领的会议 |
+
+**Unclaimed Meetings Tab**：Fireflies Management 的第五个 Tab，限 PGM / Super Admin（同其余管理页，9.1）。列表同 Raw Data，多一列发起人邮箱，没有 `Invalid` 徽章；可按关键词、日期、发起人域名筛选；行末 `Raw transcript` 进原文页。Tab 上不显示待认领数量：列表里多数会议本来就不该进本租户，只有被误伤的要人工认领。
+
+**认领**：
+
+| 项 | 口径 |
+|---|---|
+| 操作 | 勾选当前页的若干场，点 `Claim`，确认后提交；一次最多 50 场 |
+| 结果 | 会议转为自动处理，进入识别与提取，之后与正常拉到的会议相同 |
+| 租户 | 不跨租户：认领后仍归拉取它的租户 |
+| 并发 | 两人同时认领同一场，只有一人成功，另一人收到已被认领的提示 |
+| 撤销 | 不可撤销 |
+| 记录 | 记认领人；认领时间看投递时间 |
 
 ### 9.4 Summary Records — 列表
 
@@ -1922,7 +1965,7 @@ Failed / Disconnected --Link 成功 或 Sync 成功--> Connected
 
 ### 9.7 Cheat Sheet
 
-平台外人员的登记表。字段口径见 **5.2**，"专家"的判定见 **1.11**；页内另有 Email Domain 一块（9.7.7）。
+平台外人员的登记表。字段口径见 **5.2**，"专家"的判定见 **1.11**；页内另有 Email Domain（9.7.7）与 Meeting Organizer Domain（9.7.8）两块。
 
 #### 9.7.1 数据模型：单表存版本
 
@@ -2061,6 +2104,19 @@ Name、Email(s)、Organization、Role、Validity period（From）必填，带 `*
 | 权限 | 同 Cheat Sheet 页（9.1）：本租户 PGM / Super Admin；Super Admin 按页面切换后的租户 |
 | 接口 | 整份读写，读写各一个接口（开发设计 7 #Q22，API-10 / 11） |
 | 审计 | 不进审计表：操作人、改前改后整份列表写 Java 应用日志（9.10.2） |
+
+#### 9.7.8 Meeting Organizer Domain
+
+维护「哪些域名的人发起的会议自动处理」（9.3.7）。和 Email Domain 是两份独立的名单：Email Domain 用来认本机构的人，这份用来定会议要不要等认领；同一个域名可以两份都有。
+
+| 项 | 口径 |
+|---|---|
+| 存储 | `ff_connection_configuration.organizer_domains`（域名数组，小写存）。未 Link 也能配置，同 Email Domain |
+| 初始值 | 空。名单为空时不过滤，拉到的会议全部自动处理 |
+| 页面 | 在 Email Domain 块下方，结构、控件与校验同 Email Domain（9.7.7） |
+| 生效 | 只影响之后拉取入库的会议，不回溯：加域名不会放出已待认领的会议，删域名不影响已入库的会议。删掉最后一个域名即关闭过滤，删除确认框单独提示 |
+| 权限、审计 | 同 Email Domain（9.7.7） |
+| 接口 | 整份读写，读写各一个接口（开发设计 API-43 / 44） |
 
 ### 9.8 专长标签维护
 
@@ -2284,7 +2340,7 @@ Email Domain 增改不触发，打开会议也不重新匹配，由管理员在�
 
 ### 9.11 Goldie Base
 
-需求见《Goldie Base》。Ask Goldie 下的 **Goldie Base** 页汇总 Goldie 作答所用的数据源，**不属于 Fireflies Management**（那四页限 PGM / SA，9.1），对 PM 与公司端同样开放。前两个 Tab 是原知识库页与 Memory 页搬入并加上 Fireflies 数据，后两个是会议内容的只读视图。
+需求见《Goldie Base》。Ask Goldie 下的 **Goldie Base** 页汇总 Goldie 作答所用的数据源，**不属于 Fireflies Management**（那五页限 PGM / SA，9.1），对 PM 与公司端同样开放。前两个 Tab 是原知识库页与 Memory 页搬入并加上 Fireflies 数据，后两个是会议内容的只读视图。
 
 | Tab | 管理端 PM | 管理端 PGM / SA | 公司端 Company Admin | 公司端其他用户 |
 |---|---|---|---|---|
@@ -2456,7 +2512,8 @@ Portfolio 列一律纯文字：有公司的显示该公司所属 Portfolio（只
 | 77 | 同名不同人：名册姓名唯一，按姓名命中即采纳会把另一个同名的人认成名册里那位，他也登记不进名册 | 姓名唯一不变。① 按姓名命中名册（日历姓名、说话人姓名）后不直接采纳（补充识别除外），交 P8 核对旁证（邮箱域名对得上机构，或会上说到的机构、角色一致），`high` 才采纳，否则 Pending（1.8、6.13；GS → 创始人除外，#96）；② 同名的第二人登记时自动加编号后缀（`Tom1`），不拒绝、不合并（开发设计 7 #Q46）；名册已有的人不新建：登记时填他在册的邮箱即认成他（#Q49），或用 `Link existing person` 关联（#Q53）（9.5.5、9.5.7、9.7.4）。连带：按姓名认出的人身份算经 P8 得出——证词默认扣留（6.11 步骤 7），名册 Founder 按姓名认出时算「公司方只来自 P8」、整场 Pending（2.1）；拿链接进会的名册人员会上没说机构时每次都进 Pending（GS → 创始人除外，#96），登记时填他在册的邮箱即可认上（#Q49）。与需求「Email 未命中则用姓名匹配」不完全一致（多了旁证），请需求方知悉 |
 | 84 | PM 能否编辑 Cheat Sheet：《Cheat Sheet》没写权限 | **待确认**：现整页仅 PGM / SA，PM 不可见、不可编辑（名册直接影响全租户的会议分类和证词去向）；代价：对接外部人的 PM 不能自己登记，要找 PGM（9.1） |
 | 90 | 创始人看本人会议原文的入口 | 公司端头像下拉（订阅条件之外，所有公司端用户都显示，开发设计 7 #Q15）进 Fireflies Management 页，只显示 Raw Data Tab、无租户切换下拉，其余 Tab 接口照样拒绝；列表与搜索限会议所属租户是会话机构或其上级、本人受邀的会议（#95），详情按会议 id 校验；知识库 Source 列对创始人随之可点（9.3.6、第八章 #14、#28） |
-| 91 | Java / Python 分工 | Java 负责 Configuration、Cheat Sheet 维护（含 Email Domain、专长标签）、Raw Data 查看（含公司端）与定时拉取；Python 负责与大模型相关的功能（识别、提取与清洗、中间表与投影、Summary Records 与矩阵、改判重算与自动路由、Goldie Base 两个新 Tab）。新会议与公司增改经 SQS 交给 Python，名册写入调 Java；分工表、跨端读表见第八章开头 |
+| 91 | Java / Python 分工 | Java 负责 Configuration、Cheat Sheet 维护（含 Email Domain、Meeting Organizer Domain、专长标签）、Raw Data 查看（含公司端）、定时拉取与待认领会议的认领（#97）；Python 负责与大模型相关的功能（识别、提取与清洗、中间表与投影、Summary Records 与矩阵、改判重算与自动路由、Goldie Base 两个新 Tab）。新会议与公司增改经 SQS 交给 Python，名册写入调 Java；分工表、跨端读表见第八章开头 |
 | 92 | 出席记录姓名与受邀邮箱怎么配对 | 参会人以受邀邮箱为准；程序只给发言人按姓名配邮箱：先与受邀参会人的账号或名册姓名完全匹配（2026-12-04 加，开发设计 7 #Q99），再按「姓名对邮箱前缀」（去掉 `(Unverified)` 后缀，唯一才采纳），对不上的交 P8。**2026-12-07 改（开发设计 7 #Q100）**：出席了但没发言的人（旁听）也按姓名配到受邀邮箱——先去掉记录机器人，用发言人那两步，再多一步「单个词的名字对邮箱的一段」；配上的只补显示名；没配上的不再忽略，和没对上的发言人一样卡住会议（GS → 创始人除外，#96），由管理员在会议页新建或关联人员，不交 P8（1.8、1.9、6.13、9.5.5、9.5.9）。原已知问题「拿链接旁听、不发言的外部人被当作不在场」因此不再成立；没有出席记录的会议仍认不出旁听 |
 | 95 | 组织树下识别「本租户的人和公司」是否含下级节点 | 含全部下级节点，不含父节点（1.1）：下级节点的管理端用户算本租户管理端用户（GS 人员），下级节点的公司算本租户公司（其公司端用户为 Founder）。适用：识别 ②③ 与 LG 用户域名索引、P1 候选公司、Company 下拉与关键词按公司名搜、Start Extraction 与 Confirm & Apply 校验所选公司属本租户、公司增改后的自动路由（公司挂在子节点时，各级父节点的待识别会议都是候选）、Cheat Sheet 的 LG user 标记、内容清洗的本机构名（下级节点名称也剥离）、人名与公司名。仍只认连接所在节点：Portfolio（基金）、GS 域名、Cheat Sheet、数据与空间的租户键、页面切换租户、权限。已识别的会议不重跑。公司端看原文同此放宽：Raw Data 列表、原文详情与 Goldie Base 的原文跳转，会议所属租户是会话机构或其任一上级、且本人邮箱在受邀名单里即可看（9.3.6）；不加「公司匹配」（会议关联他的公司不等于他受邀）。已知（待有下级节点时再定）：知识库空间按会议所属租户建、按会话机构召回，挂在下级节点的公司的创始人召回不到本租户的跨公司与匿名证词空间，下级节点的管理员也召回不到本租户管理端知识库里关于这些公司的内容 |
 | 96 | GS → 创始人会议只因有人没认出、有说话人没对上就停在 `Pending`（待识别），Pending 数量多 | **2026-12-04 定方向、2026-12-08 定细节（用户决定，开发设计 7 #Q101）**，细节见 [GS → 创始人未识别的人不阻断](../开发设计/founder-unidentified-pass-dev-design.md)。① 类型判为 GS → 创始人时，这四种情况不再让会议待识别：有未识别的参会人、有未对上的说话人、有未对上的旁听、P8 最终失败（按没有推断结果算，失败照记进 `identification_result` 与 `IDENTIFY` 审计）；公司没问题、P1 没有最终失败就照常自动提取。仍卡住它的只有公司问题（关联多家、定不出公司、到场 Founder 的机构对不上关联的那家）与 P1 最终失败；类型判不出照旧 Pending；其余三类会议规则不变（1.9、1.10、9.4.2）。② Start Extraction 的必填项按页头当前选的类型判（后端按请求里的类型判）：GS → 创始人不要求认出全部参会人、对上全部说话人（含旁听），左上角不出现 `identify all participants`、`link all unmapped speakers`，管理员手动选成 GS → 创始人同样不要求；改成别的类型，两项重新必填；参会人胶囊的红点、登记与关联入口不变（9.5.1）。③ API-21 的 `identifySubReasons` 不为 GS → 创始人会议返回「参会人或说话人未识别」，P8 最终失败也不返回识别失败，P1 最终失败照旧返回（9.4.2）。④ Start Extraction 提取前按名册刷新参会人后，有人被刷新就把还没对上的说话人（含旁听）按姓名再判一次，只挂到受邀参会人（1.9）。⑤ 公司增改后的自动路由只看「没有采纳的公司」，不再要求参会人都已识别、说话人都已对上；P1 最终失败的照旧不参加，P8 最终失败的照常参加（9.9.3）。理由：GS → 创始人是兜底类，有 GS 人员和 Founder 就判它，没认出的人实际是谁都不改变类型；目的是降低 Pending 数量。已接受的风险：别家被投公司的创始人没被认出时，那家的内容会写进本公司空间，提取不对由人工干预。请需求方知悉：《AI Meeting Type 自动映射标准》写的是「仍无法解析 → 进入 Pending Assignment 队列」，本条与之不一致 |
+| 97 | 同一个 Fireflies 工作区里混着不属于本租户业务的会议，全部被自动识别、提取 | **2026-12-09 用户决定（开发设计 7 #Q104）**，细节见 [发起人域名与认领开发设计](../开发设计/organizer-domain-claim-dev-design.md)。① 每租户一份会议发起人域名名单（9.7.8），拉取入库时发起人域名不在名单里或没有发起人的会议记为待认领，不识别、不提取；名单为空不过滤。② PGM / Super Admin 在第五个 Tab「Unclaimed Meetings」批量认领后才处理（9.3.7）；不跨租户、不可撤销；待认领的会议 PGM / Super Admin 可看原文，公司端看不到。③ 名单变更不追溯。④ Tab 不显示待认领数量：列表里多数会议本来就不该进本租户，只有被误伤的要人工认领。⑤ 接受：外部人发起的本租户业务会议也要人工认领 |

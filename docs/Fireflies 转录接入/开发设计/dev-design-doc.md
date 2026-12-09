@@ -6,7 +6,7 @@
 
 ## 0. 概述
 
-**做什么**：把 Fireflies 录制的 Teams 会议拉进 LG，自动识别参会人与会议类型，用大模型提取摘要、知识库文档、跨公司内容与专家证词，经管理员审核后按可见范围投影进 Goldie 的知识库与记忆；管理端提供 Fireflies Management（Summary Records / Configuration / Cheat Sheet / Raw Data 四个 Tab），Ask Goldie 下新增 Goldie Base 页。
+**做什么**：把 Fireflies 录制的 Teams 会议拉进 LG，自动识别参会人与会议类型，用大模型提取摘要、知识库文档、跨公司内容与专家证词，经管理员审核后按可见范围投影进 Goldie 的知识库与记忆；管理端提供 Fireflies Management（Summary Records / Configuration / Cheat Sheet / Raw Data / Unclaimed Meetings 五个 Tab，最后一个见 7 #Q104），Ask Goldie 下新增 Goldie Base 页。
 
 **谁用**：管理端 PGM / Super Admin（全部功能）、PM（Goldie Base 两个新 Tab 只读）、公司端创始人（Raw Data 看本人受邀会议的原文，以及 Goldie 召回）。
 
@@ -14,7 +14,7 @@
 
 | 端 | 负责 |
 |---|---|
-| Java `CIOaas-api` | Configuration、Cheat Sheet（名册、专长标签、Email Domain、专家建议标签拒绝名单）、Raw Data（含公司端）、每日拉取与 Sync now；会议页的名册编辑与专家确认保存（前端直调，7 #Q44）；配套：新会议 / 公司增改经 SQS 交 Python、PGM/SA 判定方法、给 Python 的名册新建接口（Assign new external party 用） |
+| Java `CIOaas-api` | Configuration、Cheat Sheet（名册、专长标签、Email Domain、Meeting Organizer Domain、专家建议标签拒绝名单）、Raw Data（含公司端）、每日拉取与 Sync now、按发起人域名过滤与待认领会议的认领（7 #Q104）；会议页的名册编辑与专家确认保存（前端直调，7 #Q44）；配套：新会议 / 公司增改经 SQS 交 Python、PGM/SA 判定方法、给 Python 的名册新建接口（Assign new external party 用） |
 | Python `CIOaas-python` | 识别（P1 / P8）、提取与清洗（P2~P7）、中间表与投影入库、Summary Records 与矩阵、名册保存后的本场同步、Start Extraction 触发的证词补抽（7 #Q83、#Q87、#Q96）、改判重算与自动路由、Goldie Base 两个新 Tab |
 | Web `CIOaas-web` | Fireflies Management 页、会议详情 Review 页、原文页、名册历史页、Goldie Base 页 |
 
@@ -36,8 +36,8 @@
 
 | # | 表名 | 用途 | 新增 / 改造 | 归属（写） | 读取方 | 字段数 |
 |---|---|---|---|---|---|---|
-| J1 | `ff_connection_configuration` | 租户的 Fireflies 连接、API key（密文）与本机构邮箱域名 | 新增 | Java | Java、Python（只读邮箱域名） | 13 |
-| J2 | `ff_meeting_meta_info` | 会议元信息（原文侧） | 新增 | Java | Java、Python | 16 |
+| J1 | `ff_connection_configuration` | 租户的 Fireflies 连接、API key（密文）、本机构邮箱域名与会议发起人域名 | 新增 | Java | Java、Python（只读邮箱域名） | 14 |
+| J2 | `ff_meeting_meta_info` | 会议元信息（原文侧） | 新增 | Java | Java、Python | 18 |
 | J3 | `ff_meeting_sentence` | 逐句转录 | 新增 | Java | Java、Python | 8 |
 | J4 | `ff_cheat_sheet` | 外部人员名册（一行一个版本） | 新增 | Java（Python 只在 Assign new external party 时经 API-06 新建） | Java、Python | 18 |
 | J5 | `ff_expertise_tag` | 专长标签字典 | 新增 | Java | Java、Python | 9 |
@@ -85,13 +85,14 @@ Python 表编号 P6 空出（拒绝名单为 Java 表 J6，7 #Q45）。
 | `consecutive_failures` | int | 否 | `0` | 连续非鉴权失败次数，达阈值 N 转 `DISCONNECTED` | 9.2.4 |
 | `sync_started_at` | timestamptz | 是 | — | 非空 = 正在同步：拉取开始时条件 UPDATE 抢占（为空或已超时才能抢到），结束清空；定时与手动互斥，页面「是否正在同步」读它 | 9.2.6 |
 | `email_domains` | jsonb | 否 | `'[]'` | 本机构邮箱域名数组（Cheat Sheet 底部 Email Domain 维护）：小写、去 `@`，不能是公共邮箱域名，租户内不重复（代码校验）；识别 ① 整份读取 | 9.7.7、1.9 |
+| `organizer_domains` | jsonb | 否 | `'[]'` | 会议发起人域名数组（Cheat Sheet 的 Meeting Organizer Domain 块维护）：小写、去 `@`，校验同 `email_domains`；拉取入库时整份读取，决定会议要不要等认领；空数组 = 不过滤。sprint124 加（Java `sprint124/V2`，7 #Q104） | — |
 | `created_by` / `created_at` / `updated_by` / `updated_at` | — | — | — | 审计（基类） | |
 
 - 主键 `pk_ff_connection_configuration (id)`；唯一 `uk_ff_connection_configuration_org (organization_id)`
 - 设计 9.2.3 的 `last_attempt_at` / `last_error` 不存：拉取失败的时间与原因写应用日志
 - 状态流转：`UNCONNECTED → CONNECTED`（Link 成功）；`CONNECTED → FAILED`（鉴权错误）；`CONNECTED → DISCONNECTED`（连续 N 次非鉴权失败）；`FAILED / DISCONNECTED → CONNECTED`（Link 或 Sync 成功）；任意 → `UNCONNECTED`（Remove：清空密文，7 #Q1）
 - `FAILED` 与 `UNCONNECTED`（含 Remove 之后）定时拉取跳过该租户（9.2.4）
-- 一个租户一行，第一次 Link 或第一次保存邮箱域名时创建（先配域名的建行时状态 `UNCONNECTED`）；Remove 只清密文、状态回 `UNCONNECTED`，这一行、域名、`account_email` 与 `last_success_sync_at` 保留：重新 Link 同一账号接着增量拉，换账号按 9.2.6 首次连接处理；谁移除的写应用日志
+- 一个租户一行，第一次 Link 或第一次保存邮箱域名、发起人域名时创建（先配域名的建行时状态 `UNCONNECTED`）；Remove 只清密文、状态回 `UNCONNECTED`，这一行、域名、`account_email` 与 `last_success_sync_at` 保留：重新 Link 同一账号接着增量拉，换账号按 9.2.6 首次连接处理；谁移除的写应用日志
 - 设计 9.7.7 的 `ff_email_domain` 表并入本列 `email_domains`（总是整份读写）；改动写应用日志；GS 租户的 3 个初始域名上线时由管理员在页面添加（7 #Q5）
 
 #### J2 `ff_meeting_meta_info`
@@ -108,7 +109,9 @@ Python 表编号 P6 空出（拒绝名单为 Java 表 J6，7 #Q45）。
 | `attendance` | jsonb | 否 | `'[]'` | 出席记录（实际进入会议的人），每项 `{name, join_time, leave_time}`，Fireflies `meeting_attendance` 原样保存。只有姓名、没有邮箱（#92）：Raw Data 照原样显示，并作 P8 推断参会人身份的线索，不作参会人姓名 | 9.3.2、#92 |
 | `speakers` | jsonb | 否 | `'[]'` | 发言人名单，每项 `{id, name}`（Fireflies 说话人 id、会议显示名）。`id` 即逐句表的 `speaker_id`，只在本场唯一；识别时按姓名把说话人绑到参会人（P3；先与参会人的账号或名册姓名完全匹配，再对邮箱前缀，7 #Q99），没发言的人不在这里 | 9.3.2 |
 | `overview` | text | 是 | — | Fireflies `summary.overview`，GS → 创始人摘要的来源 | 1.3、2.3 |
-| `organizer_email` | varchar(255) | 是 | — | 会议发起人邮箱：Fireflies `organizer_email`（日历邀请的组织者），入库去空格、转小写，没给时为空。sprint124 加（Java `sprint124/V1`），此前入库的会议不回填；目前只入库，还没有功能读它；不算进 `content_hash`（7 #Q102） | 9.3.2 |
+| `organizer_email` | varchar(255) | 是 | — | 会议发起人邮箱：Fireflies `organizer_email`（日历邀请的组织者），入库去空格、转小写，没给时为空。sprint124 加（Java `sprint124/V1`），此前入库的会议不回填；拉取入库时按它的域名判会议要不要等认领（7 #Q104），别处不读；不算进 `content_hash`（7 #Q102） | 9.3.2 |
+| `claim_pending` | boolean | 否 | `false` | `true` = 待认领：不投递给 Python、不处理，只在 Unclaimed Meetings 里列出。拉取首次入库时判定：发起人域名名单（J1 `organizer_domains`）不为空，且发起人邮箱的域名不在名单里或没有发起人邮箱；回看重写不重判；devSupport 导入与存量会议为 `false`；认领后改回 `false`。sprint124 加（Java `sprint124/V2`，7 #Q104） | — |
+| `claimed_by` | varchar(36) | 是 | — | 认领人的用户 id；自动处理的会议为空。认领时间不另存，看 `dispatched_at`（7 #Q104） | — |
 | `content_hash` | varchar(64) | 是 | — | 逐句与元信息的摘要哈希；回看重拉时比对，已投递的会议内容变了写一条警告日志（设计 9.10.2 的 `TRANSCRIPT_CHANGED`） | 9.3.1 |
 | `dispatched_at` | timestamptz | 是 | — | 投递给 Python 识别成功的时间；非空 = 已进入识别，回看不再改原文（拿到 SQS 发送成功结果才写，见下方「投递与补投」） | 9.3.1、第八章 #30 |
 | `created_by` / `created_at` / `updated_by` / `updated_at` | — | — | — | 审计（基类，系统写入记 `"1"`）。`created_at` 即首次入库时间（会议行只在首次拉到时插入，回看重拉与补拉句子都更新同一行）；Raw Data 的 `Ingested at` 列与原文页的 `captured` 读它（设计 9.3.2 的 `ingested_at` 不另存） | 9.3.3、9.3.5 |
@@ -119,13 +122,14 @@ Python 表编号 P6 空出（拒绝名单为 Java 表 J6，7 #Q45）。
 - 索引
   - `idx_ff_meeting_meta_info_org_started (organization_id, started_at DESC)` —— Raw Data 列表默认按日期倒序、按日期范围筛选
   - `idx_ff_meeting_meta_info_participants_gin USING gin (participants jsonb_path_ops)` —— 公司端「本人受邀的会议」（`participants @> '["<email>"]'`）、按邮箱筛参会人；按显示名筛时匹配 `attendance`，不另建索引
-  - `idx_ff_meeting_meta_info_undispatched (organization_id, created_at) WHERE dispatched_at IS NULL` —— 每次拉取开始时补投未投递成功的会议
-- **Java 只拉数据，不判定 Invalid**（设计 9.3.2 的 `validity` 不建）：只入库 Fireflies 已处理完的会议（`meeting_info.summary_status = 'processed'`），处理中的跳过、由下次拉取的 72 小时回看补上，超过回看窗口仍未处理完的不再拉。入库的会议不论有没有句子都投递给 Python；转录为空与无实质内容统一由 Python 判，记 `ai_ff_meeting_state.identification_result = NO_SUBSTANCE`，Raw Data 的 Invalid 徽标与筛选只读它。投递后原文不再改
+  - `idx_ff_meeting_meta_info_undispatched (organization_id, created_at) WHERE dispatched_at IS NULL` —— 每次拉取开始时补投未投递成功的会议（待认领的会议也留在这个索引里，补投的查询另加 `claim_pending = false`，7 #Q104）
+  - `idx_ff_meeting_meta_info_claim_pending (organization_id, started_at DESC) WHERE claim_pending` —— Unclaimed Meetings 列表（7 #Q104）
+- **Java 只拉数据，不判定 Invalid**（设计 9.3.2 的 `validity` 不建）：只入库 Fireflies 已处理完的会议（`meeting_info.summary_status = 'processed'`），处理中的跳过、由下次拉取的 72 小时回看补上，超过回看窗口仍未处理完的不再拉。入库的会议不论有没有句子都投递给 Python（待认领的除外，认领后才投递，7 #Q104）；转录为空与无实质内容统一由 Python 判，记 `ai_ff_meeting_state.identification_result = NO_SUBSTANCE`，Raw Data 的 Invalid 徽标与筛选只读它。投递后原文不再改
 - **投递与补投**（7 #Q6）
   - `SQSService` 新增一个返回成败的发送方法，复用私有的 `sendMessageToSqs`（成功返回消息 id、失败返回空）；现有 `sendMessage` 不改
   - 每场会：入库事务提交 → 发消息 → 拿到消息 id 才写 `dispatched_at`；失败不写、打 ERROR 日志，接着处理下一场（先提交再发，Python 才读得到会议；先发后写，最坏只是重发一次）
-  - 每次拉取（每日定时、Sync now）开始时，先补投本租户 `dispatched_at` 为空的会议，消息带本次拉取的触发方式与触发人。按「未投递」查、不按会议时间，不受 72 小时回看限制，也不设次数上限，每次失败一条 ERROR 日志
-  - 未投递的会议被回看重拉到时照常整场重写（upsert 元信息、逐句先删后插）
+  - 每次拉取（每日定时、Sync now）开始时，先补投本租户 `dispatched_at` 为空且不是待认领（`claim_pending = false`，7 #Q104）的会议，消息带本次拉取的触发方式与触发人。按「未投递」查、不按会议时间，不受 72 小时回看限制，也不设次数上限，每次失败一条 ERROR 日志
+  - 未投递的会议被回看重拉到时照常整场重写（upsert 元信息、逐句先删后插）；`claim_pending`、`claimed_by` 不重写（7 #Q104）
   - Python 收到同一场会的重复消息，按 P1 `meeting_id` 唯一跳过。已知：发送成功而写 `dispatched_at` 失败时下次拉取会重发（Python 跳过），其间回看拉到改过的原文会覆盖
   - 投递成功后 Python 处理失败不归 Java：处理中被打断由 SQS 重投接手、从头重跑，最多 3 次，仍没跑完交定时清扫（P1「卡死兜底」）；大模型最终失败按设计 6.11 作废、会议进 Pending（待识别）（GS → 创始人会议的参会人推断 P8 最终失败除外，不卡会议，7 #Q101）
 
@@ -500,6 +504,7 @@ Java 的 4 项 `cio.fireflies.sync.*` 漏配时用上表默认值；它们与 `c
 |---|---|---|---|
 | Java | `deploy/upgrade_doc/sprint122/V1__ff_init.sql` | J1~J6 建表、索引、注释；存量组织补齐 7 项预置专长标签 | **先于 Java 与 Python 发版**（ddl-auto 会自动建表但不建索引；Python 直读 J4 / J6） |
 | Java | `deploy/upgrade_doc/sprint122/V4__ff_cheat_sheet_seed.sql` | Golden Section 租户的名册初始数据（173 人） | V1 之后，发版前后均可，可重跑 |
+| Java | `deploy/upgrade_doc/sprint124/V2__ff_organizer_domain_claim.sql` | J1 加 `organizer_domains`；J2 加 `claim_pending`、`claimed_by` 与待认领列表的索引（7 #Q104） | **先于 Java 与 Python 发版**（两端新代码都读 `claim_pending`），可重跑 |
 | Python | `sql/migrations/business/V034__sprint122_fireflies_init.sql` | P1~P5、P7、P8 建表、索引、触发器、注释；X1 只改 `business_type` 注释，`ai_rag_business_association.business_type` 注释补两个新空间业务类型；`ai_rag_entry.file_id` 加索引（下线、撤旧按它找条目） | **先于 Python 与 Java 发版** |
 | Python | `sql/migrations/business/V035__sprint122_fireflies_routing_row_tab_index_anon.sql` | P7 加 `projected_at` 列并回填在线的存量行（取登记行的创建时间，7 #Q73）；重建 `idx_ai_ff_routing_row_tab`，纳入 `TESTIMONY_ANON`（7 #Q57）、排序列为 `projected_at`；`match_step` / `bind_source` 的 `P8` 改为 `AI_INFERRED`，`bind_source` 的存量 `MANUAL_ASSIGN` 并入 `MANUAL_CHEAT_SHEET`（两列注释直接改在 V034） | **先于 Python 发版**（新代码要读 `projected_at`），可重跑；执行过旧版本文件的环境重跑一遍 |
 | Python | `sql/migrations/business/V036__sprint123_fireflies_routing_row_drop_category.sql` | P7 删 `category`、`source_timestamp` 两列（7 #Q77） | **Python 发版之后**（旧代码还会写这两列），可重跑 |
@@ -513,21 +518,22 @@ Java 的 4 项 `cio.fireflies.sync.*` 漏配时用上表默认值；它们与 `c
 
 | 编号 | 页面 | 路由 | 入口 | 可访问角色 | 类型 | 新增 / 改造 | 需求条目 |
 |---|---|---|---|---|---|---|---|
-| PG-01 | Fireflies Management（Tab 容器） | `/fireflies?tab=summaryRecords\|configuration\|cheatSheet\|rawData&org=<组织 id>`（`org` 只在切换过租户时出现） | 两端都在头像下拉的 Fireflies Management（管理端按设计稿 `app-header.tsx:80-94`；公司端不受订阅状态限制，7 #Q14、#Q15）；PG-02 / PG-03 / PG-04 面包屑回到对应 Tab | PGM / SA（四个 Tab）；公司端（只显示 Raw Data Tab）；PM 进入显示无权限 | 容器 | 新增 | 9.1、9.3.6、第八章 #28、#32 |
+| PG-01 | Fireflies Management（Tab 容器） | `/fireflies?tab=summaryRecords\|configuration\|cheatSheet\|rawData\|unclaimedMeetings&org=<组织 id>`（`org` 只在切换过租户时出现） | 两端都在头像下拉的 Fireflies Management（管理端按设计稿 `app-header.tsx:80-94`；公司端不受订阅状态限制，7 #Q14、#Q15）；PG-02 / PG-03 / PG-04 面包屑回到对应 Tab | PGM / SA（五个 Tab）；公司端（只显示 Raw Data Tab）；PM 进入显示无权限 | 容器 | 新增 | 9.1、9.3.6、第八章 #28、#32 |
 | PG-01a | └ Summary Records Tab（默认） | `?tab=summaryRecords` | Tab 切换 | PGM / SA | 列表 | 新增 | 9.4 |
 | PG-01b | └ Configuration Tab | `?tab=configuration` | Tab 切换 | PGM / SA | 表单 | 新增 | 9.2 |
 | PG-01b1 | 　└ Remove API key 确认框 | — | Configuration 的 Remove | PGM / SA | 弹窗 | 新增 | 9.2.5 |
-| PG-01c | └ Cheat Sheet Tab（名册列表 + 底部 Email Domain 块；LG 用户的条目在姓名旁标「LG user」，7 #Q51） | `?tab=cheatSheet` | Tab 切换 | PGM / SA | 列表 + 行内编辑 | 新增 | 9.7、9.7.7 |
+| PG-01c | └ Cheat Sheet Tab（名册列表 + 底部 Email Domain 块与 Meeting Organizer Domain 块，后者见 7 #Q104；LG 用户的条目在姓名旁标「LG user」，7 #Q51） | `?tab=cheatSheet` | Tab 切换 | PGM / SA | 列表 + 行内编辑 | 新增 | 9.7、9.7.7 |
 | PG-01c1 | 　└ Add / Edit external party 弹窗（新增时另有 Confirm submission 二次确认；新增时姓名失焦查重，重名自动加后缀，7 #Q46） | — | Add external party / 行内 Edit | PGM / SA | 弹窗（表单） | 新增 | 9.7.4、9.7.5 |
 | PG-01c2 | 　└ 专长标签下拉（选、`Add "<输入值>"`、删未用过的） | — | PG-01c1、PG-02a、PG-02b、PG-02c 的 Expertise tags 字段 | PGM / SA | 组件 | 新增 | 9.8 |
 | PG-01d | └ Raw Data Tab | `?tab=rawData` | Tab 切换；公司端进入 PG-01 即此 Tab | PGM / SA；公司端（只列本人受邀的会议） | 列表 | 新增 | 9.3.3、9.3.4、9.3.6 |
+| PG-01e | └ Unclaimed Meetings Tab（待认领的会议：发起人域名不在名单里的会议，勾选后批量认领，7 #Q104） | `?tab=unclaimedMeetings` | Tab 切换 | PGM / SA | 列表 | 新增 | [发起人域名与认领开发设计](./organizer-domain-claim-dev-design.md) |
 | PG-02 | 会议 Review 详情（含 Content Routing Matrix） | `/fireflies/meetings/:meetingId` | PG-01a 的会议名 / Review；PG-05c、PG-05d 的会议名（仅 PGM / SA 可点） | PGM / SA（按会议所属租户） | 详情 + 表单 | 新增 | 9.5、9.6、9.9 |
 | PG-02a | └ Assign new external party 弹窗（含 Confirm submission；姓名失焦查重，7 #Q46） | — | 点未识别、AI 推断未入册、按域名判出未入册的参会人；未对上说话人的「登记进名册」 | PGM / SA | 弹窗（表单） | 新增 | 9.5.5、9.5.7 |
 | PG-02b | └ Edit external party 弹窗（前端直调 Java 保存一条完整记录，关窗后同步本场，7 #Q44） | — | 点名册中已有的外部人 | PGM / SA | 弹窗（表单） | 新增 | 9.5.5、9.5.7 |
 | PG-02c | └ Possible expert 确认框（建议标签预填进标签栏，留下即同意、删掉即驳回；Save 一律写名册；前端直调 Java 保存，关窗后同步本场，7 #Q44、#Q45、#Q51） | — | 点带 `Possible expert` 的参会人 | PGM / SA | 弹窗（推测依据 + 表单） | 新增 | 9.5.6 |
 | PG-02e | └ 行内 Save 的清洗回显 | — | 行内 Save 返回清洗结果时 | PGM / SA | 弹窗（设计稿未画） | 新增 | 9.6.3 |
 | PG-02f | └ Link existing person 弹窗（两步：从名册选人 → 该人的信息弹框，保存后把本场参会人 / 说话人挂到此人，7 #Q53） | — | 点未识别参会人或未对上说话人下拉里的 `Link existing person` | PGM / SA | 弹窗（设计稿未画） | 新增 | 9.5.5 |
-| PG-03 | 原文页 | `/fireflies/transcripts/:meetingId` | PG-01d 的 Raw transcript；PG-02 会议信息卡 Fireflies ID 后的 Raw Data 链接；PG-05a 中 Source = Fireflies 且可点的行 | PGM / SA；公司端（本人受邀的会议） | 详情（只读，整篇渲染、后台续加载） | 新增 | 9.3.5、9.3.6 |
+| PG-03 | 原文页 | `/fireflies/transcripts/:meetingId` | PG-01d、PG-01e 的 Raw transcript；PG-02 会议信息卡 Fireflies ID 后的 Raw Data 链接；PG-05a 中 Source = Fireflies 且可点的行 | PGM / SA；公司端（本人受邀的会议，待认领的除外，7 #Q104） | 详情（只读，整篇渲染、后台续加载） | 新增 | 9.3.5、9.3.6 |
 | PG-04 | 名册 Role History | `/fireflies/cheat-sheet/:id/history`（`:id` 为此人任一版本行的 id） | PG-01c 的 History | PGM / SA | 列表（只读） | 新增 | 9.7.6 |
 | PG-05 | Goldie Base（Tab 容器） | `/askGoldie/goldieBase?tab=knowledgeBase\|memorySettings\|crossCompany\|expertTestimony`（7 #Q16） | Ask Goldie 侧栏 / 手机端底栏的 Goldie Base 入口；旧地址 `/knowledgeBase`、`/memorySettings` 重定向到对应 Tab | 两端，按 Tab 区分 | 容器 | 新增（由两页合并） | 9.11.1、第八章 #17 |
 | PG-05a | └ Knowledge Base Tab | `?tab=knowledgeBase`（默认） | Tab 切换 | 两端（原业务不变） | 列表 | 改造（原 `KnowledgeBasePage`） | 9.11.2、第八章 #11、#12、#18 |
@@ -580,12 +586,17 @@ Java 的 4 项 `cio.fireflies.sync.*` 漏配时用上表默认值；它们与 `c
 | API-12 | GET `/expertise-tags` | 标签字典，按 `sort_no`；每项带能否删除 | `organizationId?` | `[{id, name, preset, deletable}]` | J5 读；J4（任一版本用过）、P5（未处理标记引用）读 | PGM / SA | PG-01c2 | 新增 |
 | API-13 | POST `/expertise-tags` | 新增：不区分大小写重名拒绝，`sort_no` 追加到末尾 | `name`、`organizationId?` | 新标签 | J5 写 | PGM / SA | PG-01c2 | 新增，见 3.6 |
 | API-14 | DELETE `/expertise-tags/{id}` | 删除：预置的、名册任一版本用过的、被未处理专家标记引用的拒绝 | — | — | J5 删；J4、P5 读 | PGM / SA | PG-01c2 | 新增，见 3.6 |
-| API-15 | GET `/meetings` | Raw Data 列表：服务端过滤后分页，默认会议时间倒序 | `keyword`（会议 id、标题、参会人）、`dateFrom`、`dateTo`（按会议日期，7 #Q25f）、`participants[]`（按显示名匹配出席记录姓名，或按邮箱匹配受邀邮箱）、`validity`（全部 / 只看 Invalid / 隐藏 Invalid）、`sort`（`firefliesId` / `title` / `date` / `time`（按一天中的时刻）/ `duration` / `participants`（按显示名串）/ `ingestedAt`，加 `,asc` / `,desc`；空值排最后，同值按 `firefliesId`）、`page`、`size`、`organizationId?`（7 #Q20） | `content[{id, firefliesId, title, startedAt, durationMinutes, participantNames, ingestedAt, invalid}]`（`participantNames` 取出席记录姓名，没有出席记录的回退受邀邮箱，9.3.3）、`totalElements` | J2 读；P1 `identification_result` 读 | PGM / SA：本租户；公司端：会议所属租户是会话机构或其上级（7 #Q52）、本人邮箱在 `participants` 中 | PG-01d | 新增，见 3.6 |
-| API-16 | GET `/meetings/participant-options` | 参会人筛选项：调用者看得到的会议里参会人显示名去重（口径同 `participantNames`） | `organizationId?` | `[{value, label}]` | J2 读 | 同 API-15 | PG-01d | 新增，见 3.6 |
-| API-17 | GET `/meetings/{id}` | 原文页页头 | — | `organizationId`、`title`、`startedAt`、`durationMinutes`、`participantNames`、`invitedEmails`（受邀邮箱，去空、按出现顺序去重）、`capturedAt` | J2 读 | PGM / SA：按会议所属租户执行，只校验角色（7 #Q17）；公司端：会议所属租户是会话机构或其上级（7 #Q52）且本人邮箱在 `participants` 中 | PG-03 | 新增，见 3.6 |
+| API-15 | GET `/meetings` | Raw Data 列表：服务端过滤后分页，默认会议时间倒序；两端都不含待认领的会议（7 #Q104） | `keyword`（会议 id、标题、参会人）、`dateFrom`、`dateTo`（按会议日期，7 #Q25f）、`participants[]`（按显示名匹配出席记录姓名，或按邮箱匹配受邀邮箱）、`validity`（全部 / 只看 Invalid / 隐藏 Invalid）、`sort`（`firefliesId` / `title` / `date` / `time`（按一天中的时刻）/ `duration` / `participants`（按显示名串）/ `ingestedAt`，加 `,asc` / `,desc`；空值排最后，同值按 `firefliesId`）、`page`、`size`、`organizationId?`（7 #Q20） | `content[{id, firefliesId, title, startedAt, durationMinutes, participantNames, ingestedAt, invalid}]`（`participantNames` 取出席记录姓名，没有出席记录的回退受邀邮箱，9.3.3）、`totalElements` | J2 读；P1 `identification_result` 读 | PGM / SA：本租户；公司端：会议所属租户是会话机构或其上级（7 #Q52）、本人邮箱在 `participants` 中 | PG-01d | 新增，见 3.6 |
+| API-16 | GET `/meetings/participant-options` | 参会人筛选项：调用者看得到的会议里参会人显示名去重（口径同 `participantNames`）；不含待认领的会议 | `organizationId?` | `[{value, label}]` | J2 读 | 同 API-15 | PG-01d | 新增，见 3.6 |
+| API-17 | GET `/meetings/{id}` | 原文页页头 | — | `organizationId`、`title`、`startedAt`、`durationMinutes`、`participantNames`、`invitedEmails`（受邀邮箱，去空、按出现顺序去重）、`capturedAt`、`claimPending`（是否待认领，原文页据此定面包屑，7 #Q104） | J2 读 | PGM / SA：按会议所属租户执行，只校验角色（7 #Q17）；公司端：会议所属租户是会话机构或其上级（7 #Q52）且本人邮箱在 `participants` 中，待认领的会议按不存在处理（7 #Q104） | PG-03 | 新增，见 3.6 |
 | API-18 | GET `/meetings/{id}/sentences` | 逐句分批（首批显示后前端在后台连续取完全篇，每批 500 句，7 #Q29） | `fromOrder`、`limit` | `[{order, speakerName, startTime, text}]`、`hasMore` | J3 读 | 同 API-17 | PG-03 | 新增，见 3.6 |
 | API-19 | GET `/api/web/users/current` | 现有接口，`AuthenticatedUserDto` 加 PGM / SA 布尔字段 `pgmOrSuperAdmin`（与 `superAdmin` 分开） | — | 新增字段 | 现有 | 登录 | PG-01、PG-05（标志位）；Python（判定 PGM / SA） | 改造（第八章 #22），见 3.6 |
 | API-41 | GET `/cheat-sheets/name-check` | 姓名查重（7 #Q46）：按 API-06 的同一规则（忽略大小写）看租户内是否已有此姓名，给出保存时会用的姓名；只作提示，以保存时为准 | `name`、`organizationId?` 或 `sourceMeetingId?`（会议页由会议推出租户） | `exists`、`availableName`（不重名即原名，重名为加后缀后的姓名） | J4 读；J2 读（推租户） | PGM / SA | PG-01c1（新增）、PG-02a、PG-02c（姓名失焦） | 新增，见 3.6 |
+| API-43 | GET `/organizer-domains` | 本租户会议发起人域名（7 #Q104） | `organizationId?` | `domains[]` | J1 读 | PGM / SA | PG-01c | 新增，见 3.6 |
+| API-44 | PUT `/organizer-domains` | 整份提交（增、改、删都走它）：规范化与校验同 API-11；没有连接行时先建一行（`UNCONNECTED`）；应用日志记改前、改后两份名单（7 #Q104） | `domains[]`、`organizationId?` | `domains[]` | J1 写 | PGM / SA | PG-01c | 新增，见 3.6 |
+| API-45 | GET `/meetings/unclaimed` | 待认领列表：本租户 `claim_pending = true` 的会议，服务端过滤后分页，默认会议时间倒序（7 #Q104） | `keyword`（会议 id、标题、发起人邮箱、参会人）、`dateFrom`、`dateTo`、`organizerDomains[]`、`sort`（API-15 的各项，另加 `organizer`）、`page`、`size`、`organizationId?` | `content[{id, firefliesId, title, startedAt, durationMinutes, organizerEmail, participantNames, ingestedAt}]`、`totalElements` | J2 读 | PGM / SA | PG-01e | 新增，见 3.6 |
+| API-46 | GET `/meetings/unclaimed/organizer-domain-options` | 发起人域名筛选项：本租户待认领会议的发起人域名去重（7 #Q104） | `organizationId?` | `[{value, label}]` | J2 读 | PGM / SA | PG-01e | 新增，见 3.6 |
+| API-47 | POST `/meetings/claim` | 认领：逐场抢占（`claim_pending` 仍为 `true` 才改成 `false`、记 `claimed_by`），抢到的投递给 Python（消息同 Sync now，`triggeredBy` 为认领人）；不收组织 id，每场按会议自身的租户执行；不可撤销（7 #Q104） | `meetingIds[]`（1~50 个） | `results[{meetingId, status}]` | J2 写；发 SQS | PGM / SA | PG-01e | 新增，见 3.6 |
 
 ### 3.2 Python 接口
 
@@ -629,10 +640,11 @@ API-26、API-27 已删除（7 #Q44、#Q56），编号不复用。
 | PG-01a | API-20 | 搜索、类型 / 状态 / 时间筛选、分页：API-20 |
 | PG-01b | API-01 | Link：API-02；Sync now：API-03（之后轮询 API-01 看 `syncing`） |
 | PG-01b1 | — | Remove：API-04 |
-| PG-01c | API-05（行带 `lgUser`，7 #Q51）、API-10 | 搜索、Role 筛选、分页：API-05；域名增 / 改 / 删：API-11（整份提交） |
+| PG-01c | API-05（行带 `lgUser`，7 #Q51）、API-10、API-43 | 搜索、Role 筛选、分页：API-05；邮箱域名增 / 改 / 删：API-11（整份提交）；发起人域名增 / 改 / 删：API-44（整份提交） |
 | PG-01c1 | 编辑时用 API-05 的行数据预填（含 `lgUser` 标记） | Confirm：新增 API-06，编辑 API-07；新增时姓名失焦查重：API-41 |
 | PG-01c2 | API-12 | `Add "<值>"`：API-13；删除：API-14 |
 | PG-01d | API-15、API-16 | 搜索、日期 / 参会人 / 有效性筛选、排序、分页：API-15 |
+| PG-01e | API-45、API-46 | 搜索、日期 / 发起人域名筛选、排序、分页：API-45；Claim：API-47（之后刷新 API-45）；Raw transcript 跳 PG-03 |
 | PG-02 | API-21、API-32 | Start Extraction：API-22（整场重提或只补抽证词，之后轮询 API-21）；Confirm & Apply：API-23（返回 40903 时二次确认后带 `confirmWarnings=true` 再调一次；成功后刷新 API-21）；行内 Save：API-24（有命中时确认后再调一次）；证词补抽 Retry：API-29；Discard Changes 只在前端 |
 | PG-02a | 用 API-21 的 `registryForm`；API-12 | Confirm：API-25；姓名失焦查重：API-41；标签维护：API-13 / 14 |
 | PG-02b | 用 API-21 的 `registryForm`（含 `versionId`）；API-12 | Confirm：API-42 → API-07（带 `sourceMeetingId`）→ 关窗后 API-28 → 刷新 API-21；标签维护：API-13 / 14 |
@@ -654,7 +666,7 @@ API-38 由 Ask Goldie 对话使用，对话页不在本清单。设计稿与设�
 | 调用 | 调用方 → 被调方 | 说明 |
 |---|---|---|
 | 每日拉取 | AWS EventBridge → `scheduler-queue` → Java `ScheduleProcessor` | `FixedScheduleTypeEnum` 加一项，分发到 Fireflies 拉取服务（与 API-03 同一链路）；入口先 `setCurrentUserId("1")`；定时与手动互斥靠 J1 `sync_started_at` 条件更新（第八章 #29） |
-| 新会议 | Java → SQS `fireflies-meeting-queue` → Python `consumer/fireflies/` | 队列在 Java `InitSqsQueueEnum` 登记（启动时建队列与死信队列），Java 不监听；消息带租户、会议 id、触发方式与触发人；投递与补投见 J2（第八章 #30）；消息体见 3.6 |
+| 新会议 | Java → SQS `fireflies-meeting-queue` → Python `consumer/fireflies/` | 队列在 Java `InitSqsQueueEnum` 登记（启动时建队列与死信队列），Java 不监听；消息带租户、会议 id、触发方式与触发人；投递与补投见 J2（第八章 #30）；消息体见 3.6；待认领的会议到认领时（API-47）才发这条消息（7 #Q104） |
 | 公司 / 公司端用户增改 | Java 保存入口发领域事件 → `@TransactionalEventListener(AFTER_COMMIT)` → SQS `fireflies-company-change-queue`（同样在 `InitSqsQueueEnum` 登记）→ Python 自动路由 | 入口：`CompanyServiceImpl.create` / `update`（`addWithoutEmail`、`addCompanyAndSetStage` 都汇到这两处）、`CommonServiceImpl.createInvitedUserAndSendEmail`（覆盖 `POST /users/invite` 与 `POST /project/inviteuser`）、`UserServiceImpl.clientUser` / `update`。归档（`POST /invite/archiveCompany`）与停用（`PUT /invite/delete/{companyId}`）不发：只改归档标记、解除 Portfolio 关联，不会产生新的匹配。拉会议与公司变更分两条队列（第八章 #27）；名册变更复用公司变更这条队列，Python 按 `type` 分发（7 #Q84）。消息只带公司 id、变更类型与操作人，不带租户（3.6，7 #Q52） |
 | Cheat Sheet 名册增改 | Java 保存入口发领域事件 → `@TransactionalEventListener(AFTER_COMMIT)` → SQS `fireflies-company-change-queue`（复用）→ Python 重跑相关 Pending 会议 | 入口：`FfCheatSheetServiceImpl` 的 create（新增人员每次都发）、update 与 confirmExpert（追加了新版本且与上一版比姓名、邮箱、机构、角色、有效期、专长标签任一有变化才发；只改 Area of expertise、只记复核不发）；保存回滚不发，发送失败只记日志、不影响保存。消息体见 3.6，Python 按 7 #Q84 ① 找会议重跑 |
 | 名册新建 | Python → Java API-06 | 只有 Assign new external party（API-25）经它新建，透传用户 token（第八章 #31）；会议页的名册编辑与专家确认由前端直调 API-07 / 08（7 #Q44） |
@@ -687,6 +699,7 @@ Java：`Result.fail(code, message, data)`，HTTP 200 + `success:false`；`messag
 | `FF_SYNC_IN_PROGRESS` | API-03 | 正在同步 |
 | `FF_NOT_CONNECTED` | API-03 | 没有 key（`UNCONNECTED`） |
 | `FF_EMAIL_DOMAIN_INVALID` | API-11 | 域名校验不过；`message` 写明哪一个、什么原因 |
+| `FF_ORGANIZER_DOMAIN_INVALID` | API-44 | 发起人域名校验不过；`message` 写明哪一个、什么原因（7 #Q104） |
 | `FF_EXPERTISE_TAG_DUPLICATE` | API-13 | 标签重名 |
 | `FF_EXPERTISE_TAG_UNDELETABLE` | API-14 | 不可删；`message` 写明原因：预置 / 名册用过 / 有未处理专家标记 |
 | — | 全部 | 无权限沿用 `FfAccessService` 抛的 `BadRequestException`，不另设码；名册的有效期校验（To 早于 From、带来源会议时不含会议日期）同样抛 `BadRequestException`。名册重名不报错，自动加后缀（7 #Q46）；新建或编辑时邮箱已登记在别的条目（API-06 / 07 / 08，7 #Q49）同样抛 `BadRequestException`，`message` 写明邮箱登记在谁名下（如 `This email is already registered to Tom in the Cheat Sheet.`） |
@@ -707,7 +720,7 @@ Python：`{success:false, code, message, data}`，HTTP 200；五位数，同 fin
 
 | 队列 | 消息体 | 说明 |
 |---|---|---|
-| `fireflies-meeting-queue` | `{type: "FIREFLIES_MEETING", version: 1, organizationId, meetingId, trigger: "DAILY" \| "SYNC_NOW", triggeredBy?}` | 定时拉取没有 `triggeredBy` |
+| `fireflies-meeting-queue` | `{type: "FIREFLIES_MEETING", version: 1, organizationId, meetingId, trigger: "DAILY" \| "SYNC_NOW", triggeredBy?}` | 定时拉取没有 `triggeredBy`；认领（API-47）发的也是这条消息，`trigger` 为 `SYNC_NOW`、`triggeredBy` 为认领人，不新增取值（7 #Q104） |
 | `fireflies-company-change-queue` | `{type: "FIREFLIES_COMPANY_CHANGE", version: 1, companyId, changeType: "COMPANY" \| "CLIENT_USER", operatorId}` | **不带租户**，Python 按 `r_organization_company` 查公司挂的节点、再补上各级父节点作为公司所属租户（7 #Q52）；`operatorId` 必有，取不到当前用户时 Java 填 `"1"`；Python 只处理会议日期在最近 90 天内的会议（7 #Q90） |
 | `fireflies-company-change-queue` | `{type: "FIREFLIES_REGISTRY_CHANGE", version: 1, organizationId, operatorId, sourceMeetingId?, before?: {name, emails, validFrom, validTo?}, after: {name, emails, validFrom, validTo?}}` | 与公司变更共用队列，靠 `type` 区分；新增人员没有 `before`，从 Cheat Sheet 页改的没有 `sourceMeetingId`；日期 `yyyy-MM-dd`；`operatorId` 取不到当前用户时填 `"1"`。Python 只看会议日期在最近 90 天内的会议（7 #Q90），用基类的 `sendTime`（截到秒）加 1 秒作这次保存已提交的上界（本机时钟没到先等，最多 2 秒）：识别开始或 Start Extraction 开始不早于它的会议已按新名册处理过、不跑不等；与此人有关的会议轮到它锁行时正在处理（首轮或重跑未完、提取或补抽进行中，含 Passed 会议的 Start Extraction）或重跑出错的，以及还在识别、参会人未写入、看不出有没有关的，不删消息，等重投再看（锁行时已按这次改动处理过或已不是 Pending 的不跑也不等），第 3 次仍要等进死信并记 WARNING 列出这些会议（7 #Q84） |
 
@@ -724,6 +737,7 @@ Python：`{success:false, code, message, data}`，HTTP 200；五位数，同 fin
 | API-05 `lgUser` | `boolean`，每行现算、不存表：该行（当前状态那一版）任一邮箱忽略大小写命中本租户 LG 账号（本租户管理端用户、本租户公司的公司端用户，本租户含下级节点，同识别 ②）即 true；前端在列表与编辑弹框（PG-01c1）的姓名旁显示「LG user」标记（7 #Q51） |
 | API-15 | `validity`：`ALL`（缺省）\| `INVALID_ONLY` \| `HIDE_INVALID`；`sort`、`validity` 非法值拒绝、不回落；`size` 1~100 |
 | API-16 | `[{value, label}]` 的 `value`、`label` 都是显示名；不分页（每租户量小，与 Java `coding.md` §10 的分页要求不一致） |
+| API-43 ~ API-47（7 #Q104） | API-43 / 44 `{domains[]}`，规范化与校验同 API-10 / 11；API-45 的 `sort` 在 API-15 各项之外多一个 `organizer`，`size` 1~100，非法值拒绝、不回落；API-46 `[{value, label}]`，`value` 为域名、`label` 为 `@域名`，不分页；API-47 `meetingIds` 1~50 个（为空或超出按参数校验失败），返回 `{results[{meetingId, status}]}`，`status` 为 `CLAIMED`（已认领并投递）\| `SKIPPED`（已被别人认领或会议不存在）\| `NOT_DISPATCHED`（已认领、消息没发出去，下次拉取开始时补投）；细则见 [发起人域名与认领开发设计](./organizer-domain-claim-dev-design.md) 第 5 节 |
 | API-18 | 响应 `{sentences: [{order, speakerName, startTime, text}], hasMore}`；`startTime` 为秒（number，可带小数）；`limit` 1~500，前端每批 500，首批显示后在后台连续取完全篇（7 #Q29） |
 | 时间格式 | Raw Data 接口（API-15、17）的时间字段为 `yyyy-MM-dd'T'HH:mm:ss'Z'`（UTC） |
 
@@ -780,7 +794,7 @@ Python：`{success:false, code, message, data}`，HTTP 200；五位数，同 fin
 | 操作 | 位置 | 显示 / 可用条件 | 行为 | 调用接口 | 二次确认 | 成功 / 失败反馈 |
 |---|---|---|---|---|---|---|
 | 进入页面 | — | 管理端 PGM / SA、公司端 | 按 API-19 的标志位决定显示哪些 Tab；PM 显示无权限提示，不请求管理端接口 | API-19 | 否 | — |
-| 切换 Tab | 页头 Tab 栏 | PGM / SA 四个 Tab；公司端只有 Raw Data，不显示 Tab 栏 | 改 URL `?tab=`（replace），加载对应 Tab | 各 Tab 接口 | 否 | — |
+| 切换 Tab | 页头 Tab 栏 | PGM / SA 五个 Tab；公司端只有 Raw Data，不显示 Tab 栏 | 改 URL `?tab=`（replace），加载对应 Tab | 各 Tab 接口 | 否 | — |
 | Summary Records 红点 | Tab 标题 | PGM / SA，`pendingCount > 0` | 显示红点；从其他 Tab 进入时调一次 API-20 取数 | API-20 | — | — |
 | 切换租户 | 页头右上组织树下拉 | 组织树根下有子组织（7 #Q17） | URL 写入 `org`，当前 Tab 与红点带 `organizationId` 重新加载 | API-39（下拉数据）、各 Tab 接口 | 否 | — |
 
@@ -825,6 +839,7 @@ Python：`{success:false, code, message, data}`，HTTP 200；五位数，同 fin
 | Email Domain：Add（按钮或 Enter） | Email Domain 块底部 | 输入去 `@`、转小写后格式合法且不重复（前端先校验，重复提示「This domain is already added.」；公共邮箱域名由后端判） | 把新域名并进列表，整份提交 | API-11 | 否 | 成功刷新列表；后端拒绝时在输入框下显示原因（重复 / 公共邮箱域名 / 格式） |
 | Email Domain：Edit → Save / Cancel | 行内 | Save 在输入合法时可点；Enter 保存、Esc 取消 | 替换该项后整份提交 | API-11 | 否 | 同上 |
 | Email Domain：Delete | 行内 Delete 按钮 | — | 确认后去掉该项、整份提交 | API-11 | 是：`Modal.confirm`，标题「Delete email domain?」，正文「@{域名} will no longer be used to identify internal participants.」，按钮 Cancel / Delete（红色），样式同 PG-01b1 | 成功刷新 |
+| Meeting Organizer Domain 块 | Email Domain 块下方 | — | 结构、交互与 Email Domain 块逐项相同，读写的是会议发起人域名；删除确认框的正文按是不是最后一个域名分两种。文案见 [发起人域名与认领开发设计](./organizer-domain-claim-dev-design.md) 4.2（7 #Q104） | API-43、API-44 | 删除时是 | 同 Email Domain |
 | PG-01c1 字段 | 弹框 | Name*（新增可填、编辑只读；新增时失焦调 API-41 查重，重名时在姓名下方提示「A Cheat Sheet entry with this name already exists. It will be saved as Tom1.」，不拦提交，7 #Q46）；Email(s)*（至少一个，格式校验，可 `+ Add another email` / ×）；Organization*；Role*（新增时为空）；Expertise tags（Role 为 LP / Strategic Partner / Exit Partner 时必填，提示 `Please select at least one expertise tag.`，改选成不必填的角色时清掉该提示；Founder 选填；只在前端校验，7 #Q24d；Role 为 GS staff / Other 时置灰并清空）；Area of expertise（≤2048 字）；Validity period From* / To（可空） | 改动后才显示必填提示；提示文案 `"From" is required. Leave "To" empty to show the period as open-ended — e.g. "Aug 2, 2025 – present".` | API-41（Name 失焦） | — | — |
 | PG-01c1 Confirm（新增） | 弹框底部 | 必填齐 | 弹「Confirm submission」（姓名提交后不可修改），Yes, submit 后提交 | API-06 | 是 | 成功关闭、刷新列表；重名时以 API-06 自动加后缀后的姓名保存（7 #Q46）；邮箱已登记在别人名下时在弹框内显示原因、不关窗（7 #Q49） |
 | PG-01c1 Confirm（编辑） | 弹框底部 | 必填齐 | 提交；什么都没改也可提交，即记一次复核（9.7.5） | API-07 | 否 | 成功关闭、刷新列表；邮箱已登记在别人名下时在弹框内显示原因、不关窗（7 #Q49） |
@@ -849,6 +864,8 @@ Python：`{success:false, code, message, data}`，HTTP 200；五位数，同 fin
 | 视图记忆 | — | — | 搜索、筛选、排序、页码存 sessionStorage，从 PG-03 面包屑 / ← Back 或浏览器后退回来时恢复，从菜单、新开、手输地址进来或在本页刷新时清空（读写包在 try/catch 里，取不到用默认值；7 #Q67） | — | — | — |
 
 公司端同一张表：只列本人受邀的会议，参会人选项也只来自这些会议，没有租户下拉。
+
+两端的 Raw Data 都不列待认领的会议（7 #Q104）。它们在 PG-01e Unclaimed Meetings 里，按钮、文案与布局见 [发起人域名与认领开发设计](./organizer-domain-claim-dev-design.md) 4.3。
 
 ### 4.6 PG-02 会议 Review 详情
 
@@ -896,7 +913,7 @@ Python：`{success:false, code, message, data}`，HTTP 200；五位数，同 fin
 |---|---|---|---|---|---|---|
 | PG-03 加载 | — | — | 页头与首批句子 | API-17、API-18 | — | 无权或不存在都显示未找到态（「Transcript not found」「No ingested meeting matches this ID.」「Back to Fireflies Meeting Data」），不区分两者；转录为空时正文显示「No transcript content.」 |
 | PG-03 后台续加载 | 正文底部 | `hasMore = true` | 首批显示后自动连续取下一批直到取完（每批 500 句），期间底部显示「Loading the rest of the transcript…」 | API-18 | — | 某批失败即停，底部显示 Retry，从失败的批次接着取 |
-| PG-03 面包屑 / ← Back | 页头、页尾 | — | 第一级「Fireflies Management」回 PG-01 默认 Tab；第二级「Fireflies Raw Data」与 ← Back 回 Raw Data Tab（都带 `org`；公司端回自己的 Raw Data） | — | — | — |
+| PG-03 面包屑 / ← Back | 页头、页尾 | — | 第一级「Fireflies Management」回 PG-01 默认 Tab；第二级「Fireflies Raw Data」与 ← Back 回 Raw Data Tab（都带 `org`；公司端回自己的 Raw Data）；待认领的会议第二级为「Unclaimed Meetings」、回 Unclaimed Meetings Tab（按 API-17 的 `claimPending`，7 #Q104） | — | — | — |
 | PG-04 加载 | — | — | 此人全部版本 | API-09 | — | 不存在或无权（PM）：「Registry entry not found」 |
 | PG-04 面包屑 | 页头 | — | 第一级回 PG-01 默认 Tab，第二级「Cheat Sheet」回 Cheat Sheet Tab（都带 `org`） | — | — | — |
 
@@ -948,7 +965,7 @@ Python：`{success:false, code, message, data}`，HTTP 200；五位数，同 fin
 │ Fireflies Management                        [组织树下拉 ▾]   │
 ├──────────────────────────────────────────────────────────────┤
 │ Fireflies Summary Records ● │ Fireflies Configuration │       │
-│ Cheat Sheet │ Fireflies Raw Data                             │
+│ Cheat Sheet │ Fireflies Raw Data │ Unclaimed Meetings        │
 ├──────────────────────────────────────────────────────────────┤
 │ 当前 Tab 内容（5.2~5.5）                                       │
 └──────────────────────────────────────────────────────────────┘
@@ -958,7 +975,7 @@ Python：`{success:false, code, message, data}`，HTTP 200；五位数，同 fin
 |---|---|---|
 | 标题与面包屑 | `breadCrumbs` | 「Fireflies Management」 |
 | 组织树下拉 | 下沉后的组织树下拉 | 根下有子组织才显示，公司端不显示（设计稿没有，7 #Q17） |
-| Tab 栏 | `Tabs.TabPane` | Summary Records 标题旁红点；公司端只有 Raw Data，不渲染 Tab 栏 |
+| Tab 栏 | `Tabs.TabPane` | Summary Records 标题旁红点；第五个 Tab「Unclaimed Meetings」设计稿没有（7 #Q104）；公司端只有 Raw Data，不渲染 Tab 栏 |
 
 状态：PM 进入显示 403；公司端直接显示 Raw Data 内容。
 
@@ -1029,10 +1046,11 @@ Python：`{success:false, code, message, data}`，HTTP 200；五位数，同 fin
 |---|---|---|
 | 列表 | antd `Table`（服务端分页） | Name（审核会议时导入的加 `From FF Summary Records` 标签、`lgUser = true` 的加 `LG user` 标记，7 #Q51；标签放姓名下方、放不下换行，姓名单行过长省略、悬停看全，表格总宽压到 1200 免出横向滚动条）、Email(s)（纵向全列，放不下时省略号、悬停看全）、Organization、Role（蓝标签）、Expertise tags（灰标签，显示全部，换行）、Validity period（`Aug. 2, 2026 – present`，逾期（设计 9.7.5：90 天）加黄 `Needs review`）、History / Edit。标签无边框、色块底、4px 圆角（同系统 Company Status 标签）；Role 与 `From FF Summary Records` 蓝、Expertise 灰，色值取自设计稿；`LG user` 用 Thriving 绿、`Needs review` 用 Needs Guidance 黄；History 页同 |
 | Email Domain 块 | 列表 + 行内 `Input` + `Button` | 不分页；Edit 时该行变输入框 + Save / Cancel |
+| Meeting Organizer Domain 块 | 同 Email Domain 块 | 放在 Email Domain 块下方，间距与样式相同；线框未画（设计稿没有，7 #Q104） |
 | PG-01c1 | `Modal` + `Form` | 字段与校验见 4.4；必填项（Name、Email(s)、Organization、Role、Validity period，Role 为 LP / Strategic Partner / Exit Partner 时另有 Expertise tags）标签后带红色 `*`（Red/900 `#c2060e`；`global.less` 藏掉了 antd 标签前的星号，照会议页 AI Meeting Type 手补）；Name 编辑时置灰，`lgUser = true` 的在 Name 旁显示 `LG user`（7 #Q51），新增时重名提示显示在 Name 下方（API-41，7 #Q46）；Email(s) 多行，`+ Add another email`；Role 为 6 项 `Select`，新增时为空（设计 9.7.4）；Expertise tags 用 PG-01c2；Area of expertise 为 `TextArea`；Validity period 为两个 `DatePicker`（To 可清空），To 禁选 From 之前、From 禁选 To 之后的日期，同一天可以（同 Java 校验）；新增的 Confirm 前弹 `Modal.confirm`「Confirm submission」。PG-02a / PG-02b 共用此弹框 |
 | PG-01c2 | 多选 `Select`（`mode="multiple"`，带下拉箭头同 Role，`dropdownRender` 底部加「Add a new tag…」输入框，可删的选项悬停显示删除，同设计稿 `expertise-select.tsx`） | 预置 7 项在前，新增的按添加顺序在后 |
 
-与设计稿的差异：Expertise tags 只对 LP / Strategic Partner / Exit Partner 必填（7 #Q24d）；不显示逾期提示条；搜索另匹配 Area of expertise（设计 9.7.3）；加分页。
+与设计稿的差异：Expertise tags 只对 LP / Strategic Partner / Exit Partner 必填（7 #Q24d）；不显示逾期提示条；搜索另匹配 Area of expertise（设计 9.7.3）；加分页；加 Meeting Organizer Domain 块（7 #Q104）。
 
 ### 5.5 PG-01d Raw Data
 
@@ -1265,8 +1283,9 @@ PG-03                                    PG-04
 | Q99 | 说话人先按姓名完全匹配挂到受邀参会人，再看邮箱前缀（用户决定 2026-12-04） | 原先程序只按「姓名对邮箱前缀」把说话人挂到受邀参会人（#Q53 ④），说话人名与某位参会人的账号或名册姓名一字不差也用不上。例：说话人 John Smith，受邀 `john@a.com`（账号姓名 John Doe）与 `jsm2024@b.com`（账号姓名 John Smith），只看前缀会挂到 John Doe。现行在前缀之前加一步：① **姓名完全匹配**（P3 `bind_source = NAME_EXACT`，新取值）：说话人名与受邀参会人的已知姓名相同即挂，口径同识别 ⑥（去掉 `(Unverified)`、合并空白、忽略大小写，不做模糊）② **已知姓名**：按完整邮箱认出的 LG 平台用户（识别 ②，含会议页按平台账号登记的）取账号姓名，一律按账号查、不用参会人的显示名，账号没填姓名的没有已知姓名；身份来自名册的（识别 ④ 邮箱命中，或之后会议页登记 / 关联、P8 对到名册条目）取名册姓名；按域名认出的（识别 ①③）与未识别的没有已知姓名、不参与。按 GS 域名认出的人有 LG 账号也不查（用户决定：GS 员工邮箱多按姓名起，前缀一步就能挂上；查账号会改掉他的显示名）③ 对上一位即挂；对上多位时同前缀一步的规则（都是名册里同一个人才挂第一个，#Q53 ④），否则不挂，也不再试前缀；一位都没对上才走原来的前缀规则（不变）④ 受邀参会人凭姓名可直接挂，识别 ⑥ 按姓名命中名册却只出候选（设计第十章 #77）：受邀的人确定在这场会里，按姓名找到的名册人员不一定在场 ⑤ 首轮识别（含名册变更从头重跑，#Q84）与会议页登记、关联、名册同步（API-28）后的重判（#Q53 ⑤）都用：管理员把未识别的受邀人登记或关联进名册后，与他名册姓名完全一致、还没挂上的说话人随即挂上；Start Extraction 按名册刷新了参会人之后也用（#Q101） ⑥ 证词扣留不变：只有 `AI_INFERRED` 挂上的默认扣留，`NAME_EXACT` 与 `NAME_PREFIX` 一样默认勾（设计 9.6.4）⑦ P3 `bind_source` 取值为 `NAME_EXACT` / `NAME_PREFIX` / `AI_INFERRED` / `MANUAL_CHEAT_SHEET`；列无 CHECK，迁移（V037，原 V038 已并入）只改列注释，不改表结构。已知：两位受邀人已知姓名相同、又不是名册里同一个人时，同名说话人不挂、也不再看前缀，交 P8 | P3 `bind_source`、J2 `speakers`、1.5、3.6「说话人自动挂的条件」「保存后重判说话人」、#Q53；设计 1.9、9.5.5、9.5.9、9.6.4、第十章 #92；提示词 6.3、6.11；Python `identification_service.speaker_name_target` / `_known_name`、`participant_service._rebind_unmapped_speakers`、`domain/enums.py` `SpeakerBindSource`、`meeting_speaker_model.py`、`business/V038` |
 | Q100 | 出席了但没发言的人（旁听）也算参会人，没对上的卡住会议（用户决定 2026-12-07） | Raw Data 的 Participants 显示出席记录，会议页只有受邀人和发言人，两边人数对不上。现行：① **建行**：识别时从出席记录（J2 `attendance`）挑旁听——去掉记录机器人（关键词：`notetaker` 含 `note taker` / `note-taker`、词头的 `otter.ai` 与 `read.ai`、`fireflies`、`fathom`、`recorder`、`meeting notes`、前后不挨字母的 `bot`），去掉和某位说话人同名的（比较时去 `(Unverified)`、只留字母数字、忽略大小写）；剩下每个名字在 P3 存一行，`speaker_id` 取 -1、-2…，不另建表、不出迁移 ② **匹配**：和说话人一起按姓名挂到受邀参会人（#Q99 两步）；都没对上、姓名只有一段且是英文时，再看它是否等于邮箱 `@` 前按 `.`、`_`、`-` 拆出的某一段，记 `NAME_PREFIX`；这一步只给旁听用，说话人配错会把他说的话算到别人头上 ③ **显示名**：`matched_name` 仍只取发过言的说话人；只挂了旁听、又没有显示名的人，出席姓名写进 `display_name`，不用来按姓名查名册取专长 ④ **卡住会议**：没挂上的旁听与没对上的说话人同样待识别（识别审计的阻断原因另记 `UNMAPPED_ATTENDEE`），挡 Start Extraction 与自动路由（GS → 创始人会议除外：不因它待识别、不挡 Start Extraction，左上角也不提示，自动路由不再看这一项，见 #Q101）；管理员用 API-25 传负数 `speakerId` 新建或关联，保存后的重判（#Q53 ⑤）带上 ② 的规则 ⑤ **不交 P8**：旁听没有发言可核对，不触发 P8、不进它的 `unmapped_speakers`，P8 与识别前置里每人的 `speaker_ids` 不含旁听；提示词不改 ⑥ **提取不算发过言**：证词说话人与候选专家、专长标签变更后的补抽、提示词 `participants` 的 `speaker_ids` 都排除旁听行 ⑦ **名册变更重跑**（#Q84 ①）按姓名找相关会议时不看旁听：重跑认不出他，只会清掉那场会已有的人工关联 ⑧ **页面不新增文案**：API-21 `unmappedSpeakers[].silent` 标出旁听、排在说话人后面；胶囊照未识别的人写 `姓名 · — (Unidentified)`，左上角提示算进 `identify all participants`，弹框沿用说话人的 ⑨ 存量会议不补。已知：不是人的出席名（会议室账号、关键词没覆盖的记录机器人）没有忽略出口，只能关联到会上某个人；Pending 会议被重跑后，人工关联的、没受邀的旁听变回未对上；Pending 会变多。细节见 [旁听开发设计](./silent-attendee-dev-design.md) | P3 `speaker_id`、API-21、API-25、4.6 PG-02「左上角提示」；设计 1.9、9.5.5、9.5.9、第十章 #59、#92；提示词 6.13；Python `identification_service`（`_silent_attendees`、`speaker_name_target`）、`participant_service`、`summary_record_service`、`extraction_service`、`extraction_input_service`、`meeting_context_service`、`registry_change_service`；web `review/components/ParticipantChips.tsx`、`review/utils/reviewRules.ts` |
 | Q101 | GS → 创始人会议不因未识别的参会人、未对上的说话人卡住（用户决定 2026-12-04 定方向、2026-12-08 定细节） | 原先不论类型，有未识别的参会人、未对上的说话人或旁听（#Q100），或参会人推断（P8）最终失败，会议就进 Pending（待识别），Pending 很多。GS → 创始人是兜底类，有 GS 人员和 Founder 就判它，没认出的人实际是谁都不改变类型，所以只放开这一类，目的是减少 Pending；其余三类与 `Unknown` 的规则不变。现行：① **识别结论**（首轮识别、名册变更重跑、清扫收尾共用）：类型判为 GS → 创始人时，未识别的参会人、未对上的说话人、未对上的旁听都不让会议待识别；P8 最终失败按没有推断结果算，`identification_result` 照记 `ATTENDEE_INFERENCE_FAILED`、`IDENTIFY` 审计照记，但不进阻断原因、不卡会议。公司没问题、识别前置（P1）没有最终失败就照常自动提取；仍卡住它的只有公司问题（关联了多家、定不出公司、有 Founder 归属不到关联的那家）与 P1 最终失败（`QUALITY_CHECK_FAILED`）② **Start Extraction**（API-22）：按请求里的类型（页头当前选的）判，是 GS → 创始人时不因未识别的参会人、未对上的说话人（含旁听）拒绝，左上角提示也不出现 `identify all participants`、`link all unmapped speakers`；管理员手动把类型选成 GS → 创始人同样不要求（不另外校验已识别的人里有没有 GS 人员和 Founder）；页头改成别的类型，两项重新变成必填。胶囊红点与登记、关联入口不变 ③ **API-21 `identifySubReasons`**（前端不展示、不读取）：会议类型是 GS → 创始人时不返回 `PARTICIPANT_UNIDENTIFIED`、`SPEAKER_UNMAPPED`；`IDENTIFICATION_FAILED` 只因 P1 最终失败返回，P8 最终失败不返回 ④ **提取前重判说话人**：Start Extraction 按名册刷新参会人（#Q84 ②）之后，有人被刷新时对本场还没对上的说话人（含旁听）按姓名再判一次，规则同名册同步后的重判（已知姓名完全相同 → 邮箱前缀，#Q99；旁听另有单个词规则，#Q100），只挂到受邀参会人；没人被刷新不判。原因：这类会议现在可以带着没对上的说话人提取 ⑤ **自动路由**：锁行复核「只因定不出公司而待识别」只看有没有采纳的公司，不再要求参会人都已识别、说话人都已对上；候选查询不变：P1 最终失败的会议照旧不取，P8 最终失败的照常是候选。已接受的风险：别家被投公司的创始人没被认出时，那家的内容会写进本公司空间，提取不对由人工干预。已知（不修，记 Python `docs/待优化项.md`）：在别处把某人登记进名册后，管理员抢在名册变更重跑处理到某场 GS → 创始人会议之前对它点了 Start Extraction——提取前的刷新不按说话人姓名查名册，随后重跑又因「Start Extraction 开始不早于这次保存」跳过这场会（#Q84 ①），会上只有姓名的那位说话人一直未对上，要在会议页手动关联。**发版顺序**：Python 与 Web 同批上线，否则页面提示与后端校验短暂对不上（不坏数据）。细节见 [GS → 创始人未识别的人不阻断](./founder-unidentified-pass-dev-design.md) | J2 大模型最终失败的说明、P1 `identification_result`、3.2 API-21 / API-22、3.6「保存后重判说话人」与 `identifySubReasons`、4.6 PG-02「左上角提示」「Start Extraction」、#Q84、#Q94、#Q99、#Q100；设计 1.8、1.9、1.10、9.4.2、9.5.1、9.5.9、9.6.4、9.9.3、9.10.2、第十章 #96；提示词 6.3、6.11、6.12、6.13；Python `identification_service._decide`、`summary_record_service`（`_reject_if_start_incomplete`、`_identify_sub_reasons`、`_persist_start_extraction`）、`participant_service.rebind_unmapped_speakers`、`auto_route_service._only_company_missing`；web `review/utils/reviewRules.ts` |
-| Q102 | 会议表入库发起人邮箱（用户决定 2026-12-09） | 原先设计 9.3.2 不存 `organizer_email`（当时没有逻辑读）。现在为后续功能先入库：每日定时、Sync now 与 devSupport 按日期范围拉取共用的列表查询加 `organizer_email`，存进 J2 `organizer_email`（去空格、转小写，没给时为空，超长截到 255）。只加列不回填：已投递的会议原文不再改，此前入库的会议这一列一直为空。不算进 `content_hash`，算进去的话此前已投递的会议重拉时哈希全变，每场都打一条警告。devSupport 会议导入没有这个字段，导入的会议为空。2026-12-09 在 GS 工作区用同样的列表查询实测 363 场：360 场有值，且都在该场受邀名单里、都是小写单个地址；`host_email` 已废弃，全为空，所以不存。Python、Web 本次不读不显示，等用到它的功能再接 | J2；设计 9.3.2；Java `deploy/upgrade_doc/sprint124/V1__ff_meeting_organizer_email.sql`（先于 Java 发版执行）、`FfGraphqlClient`、`FfGraphqlTranscriptResponse`、`FfMeetingMetaInfo`、`FfSyncServiceImpl`（`toMeeting`、`copyMeta`） |
+| Q102 | 会议表入库发起人邮箱（用户决定 2026-12-09） | 原先设计 9.3.2 不存 `organizer_email`（当时没有逻辑读）。现在为后续功能先入库：每日定时、Sync now 与 devSupport 按日期范围拉取共用的列表查询加 `organizer_email`，存进 J2 `organizer_email`（去空格、转小写，没给时为空，超长截到 255）。只加列不回填：已投递的会议原文不再改，此前入库的会议这一列一直为空。不算进 `content_hash`，算进去的话此前已投递的会议重拉时哈希全变，每场都打一条警告。devSupport 会议导入没有这个字段，导入的会议为空。2026-12-09 在 GS 工作区用同样的列表查询实测 363 场：360 场有值，且都在该场受邀名单里、都是小写单个地址；`host_email` 已废弃，全为空，所以不存。Python、Web 本次不读不显示，等用到它的功能再接（#Q104 起 Java 拉取入库时按它判会议要不要等认领，待认领列表显示它） | J2；设计 9.3.2；Java `deploy/upgrade_doc/sprint124/V1__ff_meeting_organizer_email.sql`（先于 Java 发版执行）、`FfGraphqlClient`、`FfGraphqlTranscriptResponse`、`FfMeetingMetaInfo`、`FfSyncServiceImpl`（`toMeeting`、`copyMeta`） |
 | Q103 | 四项后续任务的功能先屏蔽（用户决定 2026-12-09） | 专家证词提取、专家标签推测、跨公司内容、新增公司回溯会议（公司或公司端用户增改后的自动路由）属于后续任务、提前做了，先屏蔽：前三项的提取入口不调模型、固定返回空结果，Goldie Base 不显示 Cross Company Content 与 Expert Testimony 两个 Tab；第四项去掉 Java 的公司变更监听。直接改代码、不加开关，每个改动点的注释里带「<屏蔽项>屏蔽：总共 N 处，这是第 n 处」。逐处清单、屏蔽后的表现、放开时怎么恢复见 7.1。Cheat Sheet 名册变更后重跑相关 Pending 会议不屏蔽，只是只改专长标签不再触发 | 7.1；4.9、5.8；设计 2.5、9.6、9.9.3、9.11；提示词 6.8~6.10 |
+| Q104 | 按发起人域名过滤会议，其余会议等认领（用户决定 2026-12-09） | 原先拉到的会议全部自动识别、提取，同一个 Fireflies 工作区里不属于本租户业务的会议也会进来。现行：① **名单**：每租户一份会议发起人域名（J1 `organizer_domains`），在 Cheat Sheet 页的 Meeting Organizer Domain 块维护，校验同 Email Domain，两份名单互不影响。② **判定**：拉取（每日定时、Sync now、devSupport 按日期范围拉取）首次入库时判一次——名单不为空，且发起人邮箱（J2 `organizer_email`）的域名不在名单里或没有发起人邮箱，会议记为待认领（J2 `claim_pending = true`）；名单为空不过滤；域名完全相等才算，子域名不算；回看重写不重判，名单变更不追溯；devSupport 会议导入不判定；存量会议不受影响。③ **待认领的会议**只有原文：不投递给 Python，拉取开始时的补投跳过，两端的 Raw Data 与 devSupport 受邀人统计都不列，公司端打不开原文。④ **认领**：PGM / SA 在第五个 Tab「Unclaimed Meetings」勾选当前页的会议批量认领，一次最多 50 场；逐场抢占（`claim_pending` 仍为 `true` 才改成 `false`、记 `claimed_by`），抢到的发 `FIREFLIES_MEETING` 消息（`trigger = SYNC_NOW`、`triggeredBy` 为认领人），之后与正常拉到的会议走同一条路。不跨租户（`organization_id` 不变）、不可撤销；PGM / SA 可以看待认领会议的原文。⑤ **接受**：Tab 不显示待认领数量——列表里多数会议本来就不该进本租户，只有被误伤的要人工认领，要有人去看；外部人发起的本租户业务会议也要认领；认领没发出去的消息要等本租户下一次拉取补投。test 环境 Golden Section 工作区实测（2026-09-02 ~ 2026-12-01 的 342 场）：名单配 GS 的两个域名时 286 场自动处理、56 场待认领 | J1、J2；1.5；第 2 节 PG-01、PG-01c、PG-01e、PG-03；API-43 ~ API-47，API-03、15、16、17、18；3.4、3.5、3.6；4.1、4.4、4.5、4.8；5.1、5.4；[发起人域名与认领开发设计](./organizer-domain-claim-dev-design.md)；Java `deploy/upgrade_doc/sprint124/V2__ff_organizer_domain_claim.sql`；Python `meeting_meta_info_repository`（受邀人统计的三个查询） |
 
 仍需核实（尚无结论，按现在的实现）：
 
