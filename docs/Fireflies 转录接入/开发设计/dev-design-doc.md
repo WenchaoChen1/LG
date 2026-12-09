@@ -904,7 +904,7 @@ Python：`{success:false, code, message, data}`，HTTP 200；五位数，同 fin
 
 | 操作 | 位置 | 显示 / 可用条件 | 行为 | 调用接口 | 二次确认 | 成功 / 失败反馈 |
 |---|---|---|---|---|---|---|
-| 进入 / 切换 Tab | Tab 栏 | 管理端 4 个；公司端 Company Admin 4 个；公司端普通用户没有 Memory Settings、其余 3 个（7 #Q57） | 改 URL `?tab=`；地址里的 Tab 没有权限时回落到 Knowledge Base；管理端按会话组织取数（7 #Q32） | API-19 | 否 | — |
+| 进入 / 切换 Tab | Tab 栏 | 管理端 4 个；公司端 Company Admin 4 个；公司端普通用户没有 Memory Settings、其余 3 个（7 #Q57）。目前 Cross Company Content、Expert Testimony 两个 Tab 屏蔽、两端都不显示，公司端普通用户只剩 Knowledge Base、这时不显示 Tab 栏（7 #Q103） | 改 URL `?tab=`；地址里的 Tab 没有权限（或已屏蔽）时回落到 Knowledge Base；管理端按会话组织取数（7 #Q32） | API-19 | 否 | — |
 | 侧栏 / 底栏入口 | 门户侧栏、手机端底栏 | — | 合并后的 Goldie Base 入口高亮；Conversation history 回 `/askGoldie` | — | — | — |
 | KB：搜索与筛选 | PG-05a 筛选栏 | — | 保持现有：只按文件名搜，筛选项不变，不加 Source 筛选（7 #Q24a） | API-33、API-34 | 否 | — |
 | KB：下载 | PG-05a 行内 | 现有规则；Fireflies 行按 API-35 新分支（响应带 `content` 时前端用 Blob 下载，3.6） | 下载 | API-35 | 否 | 失败提示 |
@@ -1155,7 +1155,7 @@ PG-03                                    PG-04
 | 区域 | 组件 | 说明 |
 |---|---|---|
 | 门户外壳 | 现有 `PortalNavSidebar` / `PortalTabBar`（上提到 Goldie Base 页） | 两个入口合并为一个 Goldie Base；两个旧页去掉自带外壳，只保留内容区；侧栏「+」沿用现有行为 |
-| Tab 栏 | `Tabs.TabPane` | 顺序：Knowledge Base · Memory Settings · Cross Company Content · Expert Testimony；公司端普通用户没有 Memory Settings（7 #Q57） |
+| Tab 栏 | `Tabs.TabPane` | 顺序：Knowledge Base · Memory Settings · Cross Company Content · Expert Testimony；公司端普通用户没有 Memory Settings（7 #Q57）。后两个目前屏蔽、不显示（7 #Q103） |
 | Knowledge Base | 现有 `KnowledgeBasePage` 内容区 | 新增 Source 列（`Goldie` / `Fireflies`，Fireflies 可点时为链接）；Portfolio 列纯文字，显示 `portfolioDisplay`；Fireflies 行不显示删除；手机端折行同样显示 Source，空 Portfolio / Company 显示 `—`；Fireflies 行的 From Chat 与 Uploaded By 显示 `—`（7 #Q25a） |
 | Memory Settings | 现有 `MemorySettingsPage` 内容区 | 摘要按 markdown 渲染：详情弹框渲染，列表两行预览去掉标记（设计第十章 #20）；管理端 File Scope 加 Fireflies Memory；会议摘要的 `MemoryMetaRow` 显示 Fireflies Memory（青色，占层徽标的位置）+ Meeting Summary，不带层徽标；公司位为空显示 `—` |
 | 两个新 Tab | 卡片列表：相邻的同场行归成一张卡片；Play candidate 的 `Switch` 暂不显示（7 #Q8） | 工具栏：`Input.Search`（包含匹配）+ 时间区间浮层；证词卡片另显示 `Expert <姓名>` 与专长标签（一行一位发言人，7 #Q77；取不到说话人姓名时显示 `Unassigned`，当日没有专长标签时标签区不显示）；会议名按角色控制，PM 为纯文字；按条目入库时间倒序、分页按行（7 #Q72），同一场会跨页或与别场交错入库时拆成多张卡片，卡片内按入库先后。公司端（7 #Q57）：每行一张卡片（跨公司一场会一行、证词一人一行，7 #Q77）、不按会议归组，没有会议名与元数据，工具栏没有时间区间；证词在正文下显示 `Expertise` 与专长标签，没有姓名，没有标签时这一行不显示 |
@@ -1266,6 +1266,7 @@ PG-03                                    PG-04
 | Q100 | 出席了但没发言的人（旁听）也算参会人，没对上的卡住会议（用户决定 2026-12-07） | Raw Data 的 Participants 显示出席记录，会议页只有受邀人和发言人，两边人数对不上。现行：① **建行**：识别时从出席记录（J2 `attendance`）挑旁听——去掉记录机器人（关键词：`notetaker` 含 `note taker` / `note-taker`、词头的 `otter.ai` 与 `read.ai`、`fireflies`、`fathom`、`recorder`、`meeting notes`、前后不挨字母的 `bot`），去掉和某位说话人同名的（比较时去 `(Unverified)`、只留字母数字、忽略大小写）；剩下每个名字在 P3 存一行，`speaker_id` 取 -1、-2…，不另建表、不出迁移 ② **匹配**：和说话人一起按姓名挂到受邀参会人（#Q99 两步）；都没对上、姓名只有一段且是英文时，再看它是否等于邮箱 `@` 前按 `.`、`_`、`-` 拆出的某一段，记 `NAME_PREFIX`；这一步只给旁听用，说话人配错会把他说的话算到别人头上 ③ **显示名**：`matched_name` 仍只取发过言的说话人；只挂了旁听、又没有显示名的人，出席姓名写进 `display_name`，不用来按姓名查名册取专长 ④ **卡住会议**：没挂上的旁听与没对上的说话人同样待识别（识别审计的阻断原因另记 `UNMAPPED_ATTENDEE`），挡 Start Extraction 与自动路由（GS → 创始人会议除外：不因它待识别、不挡 Start Extraction，左上角也不提示，自动路由不再看这一项，见 #Q101）；管理员用 API-25 传负数 `speakerId` 新建或关联，保存后的重判（#Q53 ⑤）带上 ② 的规则 ⑤ **不交 P8**：旁听没有发言可核对，不触发 P8、不进它的 `unmapped_speakers`，P8 与识别前置里每人的 `speaker_ids` 不含旁听；提示词不改 ⑥ **提取不算发过言**：证词说话人与候选专家、专长标签变更后的补抽、提示词 `participants` 的 `speaker_ids` 都排除旁听行 ⑦ **名册变更重跑**（#Q84 ①）按姓名找相关会议时不看旁听：重跑认不出他，只会清掉那场会已有的人工关联 ⑧ **页面不新增文案**：API-21 `unmappedSpeakers[].silent` 标出旁听、排在说话人后面；胶囊照未识别的人写 `姓名 · — (Unidentified)`，左上角提示算进 `identify all participants`，弹框沿用说话人的 ⑨ 存量会议不补。已知：不是人的出席名（会议室账号、关键词没覆盖的记录机器人）没有忽略出口，只能关联到会上某个人；Pending 会议被重跑后，人工关联的、没受邀的旁听变回未对上；Pending 会变多。细节见 [旁听开发设计](./silent-attendee-dev-design.md) | P3 `speaker_id`、API-21、API-25、4.6 PG-02「左上角提示」；设计 1.9、9.5.5、9.5.9、第十章 #59、#92；提示词 6.13；Python `identification_service`（`_silent_attendees`、`speaker_name_target`）、`participant_service`、`summary_record_service`、`extraction_service`、`extraction_input_service`、`meeting_context_service`、`registry_change_service`；web `review/components/ParticipantChips.tsx`、`review/utils/reviewRules.ts` |
 | Q101 | GS → 创始人会议不因未识别的参会人、未对上的说话人卡住（用户决定 2026-12-04 定方向、2026-12-08 定细节） | 原先不论类型，有未识别的参会人、未对上的说话人或旁听（#Q100），或参会人推断（P8）最终失败，会议就进 Pending（待识别），Pending 很多。GS → 创始人是兜底类，有 GS 人员和 Founder 就判它，没认出的人实际是谁都不改变类型，所以只放开这一类，目的是减少 Pending；其余三类与 `Unknown` 的规则不变。现行：① **识别结论**（首轮识别、名册变更重跑、清扫收尾共用）：类型判为 GS → 创始人时，未识别的参会人、未对上的说话人、未对上的旁听都不让会议待识别；P8 最终失败按没有推断结果算，`identification_result` 照记 `ATTENDEE_INFERENCE_FAILED`、`IDENTIFY` 审计照记，但不进阻断原因、不卡会议。公司没问题、识别前置（P1）没有最终失败就照常自动提取；仍卡住它的只有公司问题（关联了多家、定不出公司、有 Founder 归属不到关联的那家）与 P1 最终失败（`QUALITY_CHECK_FAILED`）② **Start Extraction**（API-22）：按请求里的类型（页头当前选的）判，是 GS → 创始人时不因未识别的参会人、未对上的说话人（含旁听）拒绝，左上角提示也不出现 `identify all participants`、`link all unmapped speakers`；管理员手动把类型选成 GS → 创始人同样不要求（不另外校验已识别的人里有没有 GS 人员和 Founder）；页头改成别的类型，两项重新变成必填。胶囊红点与登记、关联入口不变 ③ **API-21 `identifySubReasons`**（前端不展示、不读取）：会议类型是 GS → 创始人时不返回 `PARTICIPANT_UNIDENTIFIED`、`SPEAKER_UNMAPPED`；`IDENTIFICATION_FAILED` 只因 P1 最终失败返回，P8 最终失败不返回 ④ **提取前重判说话人**：Start Extraction 按名册刷新参会人（#Q84 ②）之后，有人被刷新时对本场还没对上的说话人（含旁听）按姓名再判一次，规则同名册同步后的重判（已知姓名完全相同 → 邮箱前缀，#Q99；旁听另有单个词规则，#Q100），只挂到受邀参会人；没人被刷新不判。原因：这类会议现在可以带着没对上的说话人提取 ⑤ **自动路由**：锁行复核「只因定不出公司而待识别」只看有没有采纳的公司，不再要求参会人都已识别、说话人都已对上；候选查询不变：P1 最终失败的会议照旧不取，P8 最终失败的照常是候选。已接受的风险：别家被投公司的创始人没被认出时，那家的内容会写进本公司空间，提取不对由人工干预。已知（不修，记 Python `docs/待优化项.md`）：在别处把某人登记进名册后，管理员抢在名册变更重跑处理到某场 GS → 创始人会议之前对它点了 Start Extraction——提取前的刷新不按说话人姓名查名册，随后重跑又因「Start Extraction 开始不早于这次保存」跳过这场会（#Q84 ①），会上只有姓名的那位说话人一直未对上，要在会议页手动关联。**发版顺序**：Python 与 Web 同批上线，否则页面提示与后端校验短暂对不上（不坏数据）。细节见 [GS → 创始人未识别的人不阻断](./founder-unidentified-pass-dev-design.md) | J2 大模型最终失败的说明、P1 `identification_result`、3.2 API-21 / API-22、3.6「保存后重判说话人」与 `identifySubReasons`、4.6 PG-02「左上角提示」「Start Extraction」、#Q84、#Q94、#Q99、#Q100；设计 1.8、1.9、1.10、9.4.2、9.5.1、9.5.9、9.6.4、9.9.3、9.10.2、第十章 #96；提示词 6.3、6.11、6.12、6.13；Python `identification_service._decide`、`summary_record_service`（`_reject_if_start_incomplete`、`_identify_sub_reasons`、`_persist_start_extraction`）、`participant_service.rebind_unmapped_speakers`、`auto_route_service._only_company_missing`；web `review/utils/reviewRules.ts` |
 | Q102 | 会议表入库发起人邮箱（用户决定 2026-12-09） | 原先设计 9.3.2 不存 `organizer_email`（当时没有逻辑读）。现在为后续功能先入库：每日定时、Sync now 与 devSupport 按日期范围拉取共用的列表查询加 `organizer_email`，存进 J2 `organizer_email`（去空格、转小写，没给时为空，超长截到 255）。只加列不回填：已投递的会议原文不再改，此前入库的会议这一列一直为空。不算进 `content_hash`，算进去的话此前已投递的会议重拉时哈希全变，每场都打一条警告。devSupport 会议导入没有这个字段，导入的会议为空。2026-12-09 在 GS 工作区用同样的列表查询实测 363 场：360 场有值，且都在该场受邀名单里、都是小写单个地址；`host_email` 已废弃，全为空，所以不存。Python、Web 本次不读不显示，等用到它的功能再接 | J2；设计 9.3.2；Java `deploy/upgrade_doc/sprint124/V1__ff_meeting_organizer_email.sql`（先于 Java 发版执行）、`FfGraphqlClient`、`FfGraphqlTranscriptResponse`、`FfMeetingMetaInfo`、`FfSyncServiceImpl`（`toMeeting`、`copyMeta`） |
+| Q103 | 四项后续任务的功能先屏蔽（用户决定 2026-12-09） | 专家证词提取、专家标签推测、跨公司内容、新增公司回溯会议（公司或公司端用户增改后的自动路由）属于后续任务、提前做了，先屏蔽：前三项的提取入口不调模型、固定返回空结果，Goldie Base 不显示 Cross Company Content 与 Expert Testimony 两个 Tab；第四项去掉 Java 的公司变更监听。直接改代码、不加开关，每个改动点的注释里带「<屏蔽项>屏蔽：总共 N 处，这是第 n 处」。逐处清单、屏蔽后的表现、放开时怎么恢复见 7.1。Cheat Sheet 名册变更后重跑相关 Pending 会议不屏蔽，只是只改专长标签不再触发 | 7.1；4.9、5.8；设计 2.5、9.6、9.9.3、9.11；提示词 6.8~6.10 |
 
 仍需核实（尚无结论，按现在的实现）：
 
@@ -1275,3 +1276,61 @@ PG-03                                    PG-04
 | Q38 | PG-01 租户下拉的默认显示 | 没切换过租户时下拉显示组织树 `nodes[0]`（同 Portfolio Companies 写法），各 Tab 不带 `organizationId`、按会话租户取数 | 多组织用户的 `nodes[0]` 不一定是会话租户：下拉显示的租户与列表数据不一致，直到手动切换一次。第 2 节「入口与守卫」与 #Q17 写的是「默认会话租户」 |
 | Q39 | 公司变更通知没覆盖的入口（知会） | 按设计第八章 #27 与 3.5，只在 `CompanyServiceImpl.create` / `update`、`CommonServiceImpl.createInvitedUserAndSendEmail`、`UserServiceImpl.clientUser` / `update` 发；其中邀请的是管理端用户时不发，其余直接调 `companyRepository.save` 的入口也不发 | 经这些入口改的公司不触发自动路由，相关的待识别 GS → 创始人会议要管理员在 Summary Records 手动处理 |
 | Q40 | Raw Data 的几处文案与筛选细节 | a. 没搜索、没筛选也没有会议时（如没有受邀会议的公司端用户）仍显示「No meetings match your search.」，5.5 没定无数据的文案；b. 切换租户时不清参会人筛选 | a. 空列表的提示不贴切；b. 新租户里可能没有这些参会人，列表为空，要手动 Clear filters |
+
+### 7.1 暂时屏蔽的四项功能（#Q103）
+
+专家证词提取、专家标签推测、跨公司内容、新增公司回溯会议四项属于后续任务，提前做了，先屏蔽（用户决定 2026-12-09）。做法是直接改代码、不加开关。
+
+**怎么找全改动点**：每处的代码注释里都有「<屏蔽项>屏蔽：总共 N 处，这是第 n 处」，在三个仓库里搜「屏蔽：总共」即可，放开某一项时按下表把它的每一处都恢复。配套改过的说明（docstring、README、单测里的备注）都带「#Q103」，搜它能找全。
+
+**屏蔽前的提交**（找回原实现用 `git show <提交>:<文件>`）：Python `479263ff`、Java `6816e4f3b`、Web `0e0986025`；屏蔽本身的提交：Python `6f22721c`、Java `a114c3808`、Web `1abefa997`。
+
+| 屏蔽项 | 第几处 | 仓库与位置 | 屏蔽后的行为 | 放开时 |
+|---|---|---|---|---|
+| 专家证词提取（共 6 处） | 1 | Python `source/ai/agent/fireflies_extract_agent/extract.py` 的 `extract_testimony` | 不调模型，固定返回成功、没有证词（调用次数记 0）。整场提取与证词补抽都经它 | 恢复原实现与两个提示词常量的 import |
+| | 2 | Python `source/fireflies/application/service/extraction_input_service.py` 的 `experts_to_backfill` | 固定返回没有人待补：会议详情的 `testimonyBackfillPending` 恒为 false，Confirm & Apply Routing 不因此被拒，Start Extraction 不排证词补抽 | 恢复原判断与三个枚举的 import |
+| | 3 | Python `source/fireflies/application/service/participant_service.py` 的 `differs_from_registry` | 不比专长标签：名册只改了标签不算有变（会议详情的 `registryChanged`、Start Extraction 提取前刷新哪些人） | 恢复标签的比较（原代码写在注释里） |
+| | 4 | Java `FfCheatSheetServiceImpl.registryChanged` | 不比专长标签：名册只改了标签不发名册变更消息、不重跑会议 | 恢复标签的比较（原代码写在注释里） |
+| | 5 | Web `src/pages/askGoldie/goldieBase/utils/goldieBaseTabs.ts` 的 `visibleTabs` | Goldie Base 不显示 Expert Testimony，旧地址 `?tab=expertTestimony` 回落到 Knowledge Base | 删掉过滤它的那一行 |
+| | 6 | Python `source/fireflies/application/service/extraction_service.py` 的 `backfill_testimony` | 证词入口没调模型（调用次数 0）时按失败收尾：不替换他原有的证词行，补抽状态留在 FAILED。会走到这里的只有屏蔽前就已补抽失败、屏蔽后点了 Retry 的人 | 删掉条件里的 `or run.attempts == 0`（第 1 处恢复后漏删也不会误判） |
+| 专家标签推测（共 1 处） | 1 | Python `extract.py` 的 `infer_experts` | 不调模型，固定返回成功、没有候选；会议不再因待确认专家进 Pending | 恢复原实现与两个提示词常量的 import |
+| 跨公司内容（共 2 处） | 1 | Python `extract.py` 的 `extract_cross_company` | 不调模型，固定返回成功、没有条目。必须是成功：这个调用失败会让整场提取作废 | 恢复原实现与两项 import |
+| | 2 | Web `goldieBaseTabs.ts` 的 `visibleTabs` | Goldie Base 不显示 Cross Company Content，旧地址 `?tab=crossCompany` 回落到 Knowledge Base | 删掉过滤它的那一行 |
+| 新增公司回溯会议（共 1 处） | 1 | Java `FfCompanyChangeEventListener.onCompanyChanged` | 去掉了方法上的事件监听注解：新增公司、编辑公司、公司端用户新增或编辑都不再给 Python 发公司变更消息，不做自动路由 | 恢复注解与两个 import（原代码写在注释里） |
+
+专长标签只决定专家证词怎么抽、专家标签推测哪些标签，所以第 3、4 两处归在专家证词提取下；只放开专家标签推测时也要一并恢复这两处。
+
+**配套单测**（放开时一并恢复，各文件头或用例上写了怎么恢复）：
+
+| 仓库 | 文件 | 屏蔽期间的处理 |
+|---|---|---|
+| Python | `tests/ai/fireflies_extract_agent/test_extract_agent.py` | 三个入口原来的用例换成一条：不调模型、固定返回空结果 |
+| Python | `tests/fireflies/test_extraction_input_service.py` | `TestExpertsToBackfill` 原来的用例换成一条：没有人待补 |
+| Python | `tests/fireflies/test_participant_service.py` | `test_differs_from_registry` 里只改标签的三条改成不算有变 |
+| Python | `tests/fireflies/test_summary_record_service.py` | 走不到的用例标了 skip（只补抽证词的 Start Extraction、因待补证词拒绝应用、平台用户因标签刷新）；结果变了的断言标了「屏蔽中」；另加屏蔽期间的用例（只补抽被拒、应用不被拒、只改标签不算名册有变） |
+| Python | `tests/fireflies/test_extraction_service.py` | 加一条：屏蔽期间补抽按失败收尾、不替换原有证词 |
+| Java | `FfCheatSheetServiceImplTest` | 只改标签的两处改成断言不发事件 |
+| Java | `FfCompanyChangeEventListenerTest` | 加一条：方法上没有事件监听注解 |
+| Web | `goldieBaseTabs.test.ts`、`GoldieBasePage.test.tsx` | 按两个 Tab 不显示、旧地址回落、只剩一个 Tab 时不显示 Tab 栏来断言 |
+
+**屏蔽后的连带表现**：
+
+- 在途交易核查、实体改写两个辅助调用只服务证词与跨公司内容，不会再触发（代码没动）。
+- 提取审计（`EXTRACT`）里这三个调用仍各记一条：成功、调用次数 0。
+- 首轮自动提取的会议不再因跨公司内容或待确认专家进 Pending，多数直接 Passed 并入库；待审核只剩人工点 Start Extraction 这一个来源。
+- 只因定不出公司而待识别的 GS → 创始人会议，要管理员在详情页指定公司后点 Start Extraction。
+- Goldie Base：管理端与公司端 Company Admin 剩 Knowledge Base、Memory Settings 两个 Tab；公司端普通用户只剩 Knowledge Base，这时不显示 Tab 栏（同 Fireflies Management 只有一个 Tab 时的做法）。
+- 屏蔽前已有的证词、跨公司内容与专家建议标签不主动清理：Goldie Base 不再显示，Goldie 召回仍可能用到；建议标签仍可在会议详情确认或拒绝。但这些会议一旦整场重新提取（Start Extraction）或被名册变更重跑，原有的证词与跨公司内容会随旧产物清掉，屏蔽期间不会再生成。
+- 屏蔽前补抽失败的人，会议详情仍显示「Testimony backfill failed · Retry」；屏蔽期间点 Retry 会再次失败，原有证词不动（第 6 处）。
+
+**放开时要另外处理的**：
+
+- 屏蔽期间处理过的会议不会自动补出这三类内容，要整场重新提取。会议详情的 Start Extraction 对没有改动的会议是置灰的，这批会议需要另行安排重提（比如写一次性的补跑脚本）。
+- 这些会议的参会人行上 `testimony_tags` 已按「抽过」记了当时的标签，放开后标签没再变的人不会被判成待补抽，同样要靠整场重提补上。
+
+**没有动的**：
+
+- Cheat Sheet 名册变更后重跑相关 Pending 会议：姓名、邮箱、机构、角色、有效期有变仍触发。
+- Cheat Sheet 与会议页人员弹框里的 Expertise tags、Area of expertise 字段。
+- 会议详情的证词与跨公司区块、Possible expert 徽标与专家确认框：没有对应数据时本来就不出现。
+- Python 的自动路由、证词补抽的其余逻辑、Goldie Base 内容接口，以及三个提示词文件。
