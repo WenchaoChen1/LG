@@ -792,6 +792,7 @@ Python：`{success:false, code, message, data}`，HTTP 200；五位数，同 fin
 | 会议类型筛选 | 筛选栏 | — | All / 5 种类型 | API-20 | 否 | — |
 | 状态筛选 | 筛选栏 | — | All statuses / Passed / Pending（7 #Q25d） | API-20 | 否 | — |
 | 时间范围 | 筛选栏 | — | From / To，可 Clear；按会议日期 | API-20 | 否 | — |
+| Clear filters | 筛选栏 | 类型、状态、时间任一生效时显示 | 清空这三项筛选，保留搜索词与每页条数，从第 1 页重查（同 Raw Data，用户决定 2026-12-09） | API-20 | 否 | — |
 | 分页 | 表格下方 | — | 同第 5 节开头（7 #Q43）；默认会议时间倒序 | API-20 | 否 | — |
 | 会议名 / Review | 表格行 | — | 跳 PG-02 | — | 否 | — |
 | 视图记忆 | — | — | 搜索、类型 / 状态 / 时间筛选、页码与条数存 sessionStorage，从 PG-02 面包屑或浏览器后退回来时恢复，从菜单、新开、手输地址进来或在本页刷新时清空（读写包在 try/catch 里，取不到用默认值；切过租户回到第 1 页；恢复的页码超出末页时落到最后一页，7 #Q67） | — | — | — |
@@ -968,7 +969,7 @@ Python：`{success:false, code, message, data}`，HTTP 200；五位数，同 fin
 ```
 ┌──────────────────────────────────────────────────────────────┐
 │ Fireflies Summary Records                                    │
-│ [Search …] [类型 ▾] [状态 ▾] [时间 ▾]                          │
+│ [Search …] [类型 ▾] [状态 ▾] [时间 ▾] Clear filters            │
 ├──────────────────────────────────────────────────────────────┤
 │ Meeting │ Time │ AI Meeting Type │ Companies │ Status │ Review │
 ├──────────────────────────────────────────────────────────────┤
@@ -978,7 +979,7 @@ Python：`{success:false, code, message, data}`，HTTP 200；五位数，同 fin
 
 | 区域 | 组件 | 说明 |
 |---|---|---|
-| 筛选栏 | `Input.Search`、`Select` ×2、时间区间浮层（`DatePicker.RangePicker`，标签显示 All time / From X / X – Y） | 搜索框占位文字「Search by meeting ID, title or company」（7 #Q67）；类型：All meeting types + 5 种；状态：All statuses / Passed / Pending（7 #Q25d） |
+| 筛选栏 | `Input.Search`、`Select` ×2、时间区间浮层（`DatePicker.RangePicker`，标签显示 All time / From X / X – Y）、Clear filters 链接 | 搜索框占位文字「Search by meeting ID, title or company」（7 #Q67）；类型：All meeting types + 5 种；状态：All statuses / Passed / Pending（7 #Q25d）；有筛选生效时才显示 Clear filters（同 Raw Data，2026-12-09） |
 | 表格 | antd `Table`（服务端分页） | Meeting（标题链接 + `<fireflies_id> · <n> min`）、Time（单列合并）、AI Meeting Type（蓝标签，Unknown 灰）、Companies（逗号分隔，超宽省略号；GS → LP 没有公司时显示「Fund-level」）、Status（✓ Passed 绿 / ◷ Pending 琥珀色 `#ab7c2e` 字、`#faecd9` 底，同设计稿；悬停不弹说明——设计稿里的两态说明已去掉，用户决定 2026-12-01；不旁注 Pending 原因）、Review 链接 |
 
 状态：空列表「No meetings match your search.」。从 PG-02 回来时恢复查询条件（4.2「视图记忆」）。
