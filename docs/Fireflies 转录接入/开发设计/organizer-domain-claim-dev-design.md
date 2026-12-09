@@ -163,6 +163,7 @@ Tab 从四个变五个，顺序：Fireflies Summary Records、Fireflies Configur
 | 灰字 | Only meetings organized from these domains are processed automatically; others wait in Unclaimed Meetings. Leave empty to process all meetings. |
 | 输入框占位 | e.g. goldie.vc |
 | 重复提示 | This domain is already added. |
+| 填了公共邮箱域名（后端拒绝，原样显示） | "gmail.com" is a public email domain and cannot be used as a meeting organizer domain. |
 | 删除确认框标题 | Delete organizer domain? |
 | 删除确认框正文（不是最后一个） | Meetings organized from @{domain} will no longer be processed automatically. |
 | 删除确认框正文（最后一个） | This is the last domain. After deleting it, all meetings will be processed automatically. |
