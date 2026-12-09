@@ -1339,7 +1339,7 @@ Failed / Disconnected --Link 成功 或 Sync 成功--> Connected
 
 会议名与 `Review` 都进该会议详情页（9.5）。
 
-**搜索**：模糊匹配 Meeting（标题与会议 id）与 Companies，搜索框提示写明三者（开发设计 7 #Q67）。**筛选**：AI Meeting Type、Status、Period 三个下拉（`All meeting types` / `All statuses` / `All time`），Status 只有 `Passed` / `Pending`。搜索与筛选状态的恢复与清空同 Raw Data（9.3.3，开发设计 7 #Q67）。**分页**：每页 10 条，按会议时间倒序，样式同 Raw Data（开发设计 7 #Q43）。
+**搜索**：模糊匹配 Meeting（标题与会议 id）与 Companies，搜索框提示写明三者（开发设计 7 #Q67）。**筛选**：AI Meeting Type、Status、Period 三个下拉（`All meeting types` / `All statuses` / `All dates`，日期的空值标签同 Raw Data），Status 只有 `Passed` / `Pending`。搜索与筛选状态的恢复与清空同 Raw Data（9.3.3，开发设计 7 #Q67）。**分页**：每页 10 条，按会议时间倒序，样式同 Raw Data（开发设计 7 #Q43）。
 
 #### 9.4.2 Status 与阻断关系
 

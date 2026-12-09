@@ -979,7 +979,7 @@ Python：`{success:false, code, message, data}`，HTTP 200；五位数，同 fin
 
 | 区域 | 组件 | 说明 |
 |---|---|---|
-| 筛选栏 | `Input.Search`、`Select` ×2、时间区间浮层（`DatePicker.RangePicker`，标签显示 All time / From X / X – Y）、Clear filters 链接 | 搜索框占位文字「Search by meeting ID, title or company」（7 #Q67）；类型：All meeting types + 5 种；状态：All statuses / Passed / Pending（7 #Q25d）；有筛选生效时才显示 Clear filters（同 Raw Data，2026-12-09） |
+| 筛选栏 | `Input.Search`、`Select` ×2、时间区间浮层（`DatePicker.RangePicker`，标签显示 All dates / From X / X – Y；设计稿为 All time，2026-12-09 统一成 Raw Data 的写法）、Clear filters 链接 | 搜索框占位文字「Search by meeting ID, title or company」（7 #Q67）；类型：All meeting types + 5 种；状态：All statuses / Passed / Pending（7 #Q25d）；有筛选生效时才显示 Clear filters（同 Raw Data，2026-12-09） |
 | 表格 | antd `Table`（服务端分页） | Meeting（标题链接 + `<fireflies_id> · <n> min`）、Time（单列合并）、AI Meeting Type（蓝标签，Unknown 灰）、Companies（逗号分隔，超宽省略号；GS → LP 没有公司时显示「Fund-level」）、Status（✓ Passed 绿 / ◷ Pending 琥珀色 `#ab7c2e` 字、`#faecd9` 底，同设计稿；悬停不弹说明——设计稿里的两态说明已去掉，用户决定 2026-12-01；不旁注 Pending 原因）、Review 链接 |
 
 状态：空列表「No meetings match your search.」。从 PG-02 回来时恢复查询条件（4.2「视图记忆」）。
@@ -1274,4 +1274,4 @@ PG-03                                    PG-04
 | Q37 | 投影 markdown 里的原文链接点不点得开 | 链接取 `LGPI_BASE_URL` + `/fireflies/transcripts/{meetingId}`；`LGPI_BASE_URL` 是 Python 回调 Java 网关用的地址（`.env_example` 为 `http://localhost:9000`） | 某环境的 `LGPI_BASE_URL` 若是内网网关地址，Goldie 引用的原文链接用户打不开。需运维确认各环境的值；不是用户可访问的前端域名，就新增一个前端域名环境变量（记 env-update 与 `.env_example`） |
 | Q38 | PG-01 租户下拉的默认显示 | 没切换过租户时下拉显示组织树 `nodes[0]`（同 Portfolio Companies 写法），各 Tab 不带 `organizationId`、按会话租户取数 | 多组织用户的 `nodes[0]` 不一定是会话租户：下拉显示的租户与列表数据不一致，直到手动切换一次。第 2 节「入口与守卫」与 #Q17 写的是「默认会话租户」 |
 | Q39 | 公司变更通知没覆盖的入口（知会） | 按设计第八章 #27 与 3.5，只在 `CompanyServiceImpl.create` / `update`、`CommonServiceImpl.createInvitedUserAndSendEmail`、`UserServiceImpl.clientUser` / `update` 发；其中邀请的是管理端用户时不发，其余直接调 `companyRepository.save` 的入口也不发 | 经这些入口改的公司不触发自动路由，相关的待识别 GS → 创始人会议要管理员在 Summary Records 手动处理 |
-| Q40 | Raw Data 的几处文案与筛选细节 | a. 日期筛选的空值标签照设计稿为 `All dates`，Summary Records 为 `All time`（5.2）；b. 没搜索、没筛选也没有会议时（如没有受邀会议的公司端用户）仍显示「No meetings match your search.」，5.5 没定无数据的文案；c. 切换租户时不清参会人筛选 | a. 两个 Tab 文案不一致；b. 空列表的提示不贴切；c. 新租户里可能没有这些参会人，列表为空，要手动 Clear filters |
+| Q40 | Raw Data 的几处文案与筛选细节 | a. 没搜索、没筛选也没有会议时（如没有受邀会议的公司端用户）仍显示「No meetings match your search.」，5.5 没定无数据的文案；b. 切换租户时不清参会人筛选 | a. 空列表的提示不贴切；b. 新租户里可能没有这些参会人，列表为空，要手动 Clear filters |
