@@ -1215,6 +1215,7 @@ Failed / Disconnected --Link 成功 或 Sync 成功--> Connected
 | `attendance` | `meeting_attendance` | `[{name, join_time, leave_time}]`；Raw Data 照原样显示，并作 P8 的出席线索；与邮箱无对应、不作参会人姓名（1.9，第十章 #92） |
 | `speakers` | `speakers` | `[{id, name}]`，`speaker_id` 的解析依据 |
 | `overview` | `summary.overview` | GS → 创始人摘要与 KB 正文的来源（1.3 / 2.3），在同一列表查询里加 `summary { overview }`；可能为空 |
+| `organizer_email` | `organizer_email` | 会议发起人（日历邀请的组织者）邮箱，转小写，可能为空。sprint124 起入库，此前入库的会议为空；目前没有逻辑读，为后续功能先存（开发设计 7 #Q102） |
 | `dispatched_at` | 我方写入 | 经 SQS 交给 Python 识别的时间（第八章 #30）；非空即「已进入识别」 |
 | `content_hash` | 我方计算 | 逐句与元信息的摘要哈希，供已投递会议回看重拉时比对（9.3.1） |
 | `created_at` | 我方写入 | 首次入库时间（会议行只在首次拉到时插入，之后更新同一行）。列表 `Ingested at` 与原文页 `captured` 读它 |
@@ -1229,7 +1230,7 @@ Failed / Disconnected --Link 成功 或 Sync 成功--> Connected
 | `summary` 除 `overview` 外的子字段 | 派生内容由我方生成，**不采用 `notes`** |
 | `audio_url` / `video_url` | 实测 403（`paid_required`），不用音视频原件 |
 | `analytics` / `apps_preview` / `channels` | 实测为空 |
-| `host_email` / `organizer_email`、`calendar_type` | 没有逻辑读；主持人与组织者已在 `participants` |
+| `host_email`、`calendar_type` | 没有逻辑读；`host_email` 已废弃，2026-12-09 在 GS 工作区实测 363 场全为空 |
 | `transcript_url` / `meeting_link` | 原始转录链接指向 LG 的 Raw Data 详情页（1.3） |
 | 字数 | 原文页不显示 |
 | `validity` | Java 不判 `Invalid`，统一由 Python 记 `ff_meeting_state.identification_result = NO_SUBSTANCE`（9.3.4） |
