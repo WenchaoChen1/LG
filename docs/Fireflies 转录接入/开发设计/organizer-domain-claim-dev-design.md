@@ -92,9 +92,11 @@
 | `SKIPPED` | 没抢到：已被别人认领，或会议不存在 |
 | `NOT_DISPATCHED` | 已认领，但消息没发出去或 `dispatched_at` 没写上；本租户下一次拉取开始时补发 |
 
-- **一次最多 50 场**，等于列表的最大页大小。
+- **一次最多 50 场**，等于列表的最大页大小。同一批里重复的 id 只处理一次，结果按去重后的顺序返回。
+- **消息里的租户是会议自己的**：Python 建状态行时核对消息与会议表的租户，不一致会报错。
+- **中途数据库出错**：整批请求报错，前面已经认领并投递的会议不回退，刷新列表即可看到。
 - **不可撤销**：没有把会议退回待认领的操作。
-- **认领时间不另存**：看 `dispatched_at`。
+- **认领时间不另存**：`dispatched_at` 一般就是认领时间；认领时没投递成功、后来由拉取补发，或认领发出的消息丢了、被卡死清扫补投时，记的是补发的时间。准确的认领时间看应用日志「Fireflies meeting claim processed」。
 
 ### 1.6 认领之后
 
@@ -102,7 +104,7 @@
 
 - Raw Data 里马上能看到。
 - Summary Records 要等 Python 处理到这场会，一般几秒到几分钟。
-- Python 的日志里，这场会的触发方式显示为 `SYNC_NOW`，触发人是认领人。
+- 认领人随消息的 `triggeredBy` 传给 Python，记在这场会处理链路的 trace（`ai_trace` 的 `attributes.triggeredBy`）、识别与提取审计的 `triggered_by`，以及会议 Passed 上线时那条投影汇总日志（`fireflies projection online batch finished … triggered_by=`）里；Python 收消息和首轮开始的日志只打触发方式 `SYNC_NOW`。这几处记的不是认领人的情况：与拉取同时投递时（第 8 节第 13 条），可能是拉取那一方；认领时没投递成功、由下一次拉取补发时，是那次拉取的触发方式与触发人（每日定时为 `DAILY`、没有触发人）；认领发出的消息丢了、被卡死清扫补投时，是 `DAILY`、没有触发人。查是谁认领的以会议表的 `claimed_by` 为准。
 
 ## 2. 例子
 
@@ -141,7 +143,7 @@ Java 加三列、一个索引，迁移文件 `deploy/upgrade_doc/sprint124/V2__f
 - **存量**：加列时默认值就是 `false`，不用回填。
 - **现有的未投递索引不改**：`idx_ff_meeting_meta_info_undispatched` 的条件是 `dispatched_at IS NULL`，待认领的会议会一直留在里面。补发的查询多加一个 `claim_pending = false` 条件，按实测一个租户一年约 200 场待认领，不另建索引。
 - **为什么不存租户 id**：认领不跨租户，这一列存租户的话只会是空或者等于 `organization_id`，表里会有两列看起来都是归属租户。
-- **为什么不存认领时间**：认领后马上投递，时间看 `dispatched_at`。Fireflies 的 Java 代码里 `claimedAt` 已经指「抢到同步占用的时间」，再加一列 `claimed_at` 会混。
+- **为什么不存认领时间**：认领后马上投递，`dispatched_at` 一般就是认领时间（例外见 1.5）。Fireflies 的 Java 代码里 `claimedAt` 已经指「抢到同步占用的时间」，再加一列 `claimed_at` 会混。
 
 Python 的 ORM（`lg/db/models/models.py` 的会议表映射）加 `claim_pending` 一列的映射，只读。
 
@@ -283,13 +285,13 @@ SQS 消息体不变。认领发的是 `fireflies-meeting-queue` 上现有的 `FI
 |---|---|
 | 迁移 `deploy/upgrade_doc/sprint124/V2__ff_organizer_domain_claim.sql` | 三列、一个索引、列注释（第 3 节） |
 | 实体 `FfConnectionConfiguration` | 加 `organizerDomains`（jsonb，`List<String>`） |
-| 实体 `FfMeetingMetaInfo` | 加 `claimPending`（非空）、`claimedBy` |
+| 实体 `FfMeetingMetaInfo` | 加 `claimPending`（非空）、`claimedBy`；加 `@DynamicUpdate`：只更新真正改过的列。默认的全列 UPDATE 会把本事务没改过的列按读出时的旧值写回，拉取重写一场待认领会议的原文时，若认领正好在它「读出」与「提交」之间提交，`claim_pending`、`claimed_by`、`dispatched_at` 会被改回旧值，会议回到待认领列表，而消息已经发出。加注解后重写只写原文列和审计列（Hibernate 6.5.3 反编译核过） |
 | `FfConfigurationServiceImpl` / `FfConfigurationController` | 加发起人域名的读与整份保存（API-43、API-44）。规范化与校验复用 Email Domain 的那一段，错误码与提示里的名称按名单区分 |
 | `FfSyncServiceImpl.pullMeetings` | 把已读出的连接配置里的发起人域名传给写库的方法；导入传空名单，表示不判定 |
 | `FfSyncServiceImpl.writeMeeting` | 新建会议时按 1.3 设 `claimPending`；重写已有会议时不动 `claimPending`、`claimedBy`（`copyMeta` 不带这两个字段）；会议是待认领时返回空，调用方不投递 |
 | `FfMeetingMetaInfoRepository.findUndispatchedIds` | 条件加 `claimPending = false` |
 | `FfMeetingMetaInfoRepository` 新方法 | 认领的条件更新：`claimPending` 为 `true` 才改成 `false` 并写 `claimedBy`，返回改了几行。方法名不用 `claim` 开头，同一个仓储里的 `claimRedispatch` 是另一个意思，可叫 `clearClaimPending` |
-| 认领的服务（新） | API-47。认领逐场调上面的条件更新，抢到的再投递；投递复用 `FfSyncServiceImpl` 现有的「发消息 → 拿到消息 id 才写 `dispatched_at`」，给它开一个公开入口 |
+| `FfSyncServiceImpl.claimMeetings`（新）、`FfRawDataController` | API-47，放在导入旁边：一次读出这些会议拿到各自的租户，逐场在单独的事务里调上面的条件更新，抢到的再用同一个类里的私有投递方法（「发消息 → 拿到消息 id 才写 `dispatched_at`」）按 Sync now 的方式投递，不另开公开入口。结果枚举 `FfMeetingClaimStatusEnum`；接口返回 `{results: [{meetingId, status}]}` |
 | `FfMeetingListQueryRepositoryImpl` | Raw Data 的两条查询加 `claim_pending = false`；待认领列表复用同一套拼接，条件换成 `claim_pending = true`，另加发起人域名筛选与 `organizer` 排序；加一条发起人域名去重查询 |
 | `FfRawDataServiceImpl`、`FfRawDataController` | 公司端能否看这场会的判断加「不是待认领」；原文页页头出参加 `claimPending`；待认领列表与发起人域名筛选项（API-45、API-46）也放这里，与 Raw Data 共用排序解析、日期口径与参会人显示名（排序白名单另一份，多一个 `organizer`） |
 | 单测 | 判定的六种情况（1.3 的表）；重写不改待认领状态；补发跳过待认领；认领的抢占、三种结果、超过 50 个；Raw Data 两端排除；公司端原文页对待认领的会议返回不存在 |
@@ -342,11 +344,12 @@ SQS 消息体不变。认领发的是 `fireflies-meeting-queue` 上现有的 `FI
 5. **名单外的会议原文仍然入库，PGM / SA 能看全文**（用户定）。这些会多半不是本租户的业务，比如别家公司的内部会。
 6. **外部人发起的本租户业务会议也会待认领**。比如被投公司创始人发的日历邀请。test 的 342 场里没有这种情况，被过滤的都是 Whale Song 和 eSapiens 的域名。
 7. **待认领的会议在 72 小时回看窗口内每次拉取都会整场重写**（逐句先删后插），认领后或过了窗口才停。数据不会错，只是多写。
-8. **`NOT_DISPATCHED` 的补发依赖本租户下一次拉取**。API key 被移除的租户不再拉取，这类会议会停在「已认领、未投递」，重新 Link 后的第一次拉取补上。
+8. **`NOT_DISPATCHED` 的补发依赖本租户下一次拉取**。补发在每次拉取开始时做，每日拉取只跑 Connected、Disconnected 的租户。key 被移除（Unconnected）的租户，重新 Link 后的第一次拉取补上；key 被拒（Failed）的租户，点 Sync now 补上（先补发再拉取，拉取会因 key 被拒而失败，补发不受影响），或 Remove 后重新 Link。在这之前会议停在「已认领、未投递」。
 9. **后端不校验调用者是否属于传入的租户**（7 #Q17），认领接口沿用：按会议自身的租户执行，只校验 PGM / SA 角色。
-10. **Python 日志里看不出一场会是认领来的**：`trigger` 是 `SYNC_NOW`。要查看会议表的 `claimed_by`。
+10. **Python 日志里看不出一场会是认领来的**：认领发的消息 `trigger` 是 `SYNC_NOW`；由下一次拉取补发的，带那次拉取的触发方式（每日定时为 `DAILY`）；被卡死清扫补投的为 `DAILY`。认领人记在哪里见 1.6，查谁认领的看会议表的 `claimed_by`。
 11. **Java、Web 要同批上线**。只上 Web 时新 Tab 的接口不存在；只上 Java 时没有入口配名单，行为不变。
 12. **devSupport 导入撞上待认领的会议（不改，2026-12-10 用户定）**。导入的会议 id 正好等于一场待认领的会议时：原文被整场重写，发起人邮箱被清空（导入的会议没有这个字段），之后它在 Unclaimed Meetings 里没有发起人、也筛不到域名；导入页的结果显示 `Already exists`，提示写的是「已处理过、没有变化」，与实际不符。只发生在测试用的导入页，上线前会封掉。
+13. **认领与拉取同时进行（接受）**。拉取每次都会整场重写回看窗口内的待认领会议（第 7 条），认领可能正好落在它重写某场会的那一小段时间里。认领的结果不会被盖掉（6.1 的 `@DynamicUpdate`），剩下两种情况：① 认领已提交、还没写上投递时间时，拉取把这场会当成普通未投递的会议，也投递一次。Python 按会议去重，只处理一次，但审计里记的触发人可能是拉取那一方。② 认领的消息已经发出，拉取还在重写这场会的原文。删旧句子与插新句子在同一个事务里，Python 不会读到空转录；但它的识别、提取、清洗各读一次原文，可能读到不同版本，不检测也不重跑。只在 Fireflies 上这场会的内容恰好变了时才有差别。已提取过、没有改动的会议，Start Extraction 是灰的，没有现成的办法按新原文重提；落到待识别或提取作废的会议，补齐后可以点 Start Extraction 重提。
 
 ## 9. 测试
 

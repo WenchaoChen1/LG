@@ -111,7 +111,7 @@ Python 表编号 P6 空出（拒绝名单为 Java 表 J6，7 #Q45）。
 | `overview` | text | 是 | — | Fireflies `summary.overview`，GS → 创始人摘要的来源 | 1.3、2.3 |
 | `organizer_email` | varchar(255) | 是 | — | 会议发起人邮箱：Fireflies `organizer_email`（日历邀请的组织者），入库去空格、转小写，没给时为空。sprint124 加（Java `sprint124/V1`），此前入库的会议不回填；拉取入库时按它的域名判会议要不要等认领（7 #Q104），别处不读；不算进 `content_hash`（7 #Q102） | 9.3.2 |
 | `claim_pending` | boolean | 否 | `false` | `true` = 待认领：不投递给 Python、不处理，只在 Unclaimed Meetings 里列出。拉取首次入库时判定：发起人域名名单（J1 `organizer_domains`）不为空，且发起人邮箱的域名不在名单里或没有发起人邮箱；回看重写不重判；devSupport 导入与存量会议为 `false`；认领后改回 `false`。sprint124 加（Java `sprint124/V2`，7 #Q104） | — |
-| `claimed_by` | varchar(36) | 是 | — | 认领人的用户 id；自动处理的会议为空。认领时间不另存，看 `dispatched_at`（7 #Q104） | — |
+| `claimed_by` | varchar(36) | 是 | — | 认领人的用户 id；自动处理的会议为空。认领时间不另存：`dispatched_at` 一般就是认领时间，由拉取补发或被卡死清扫补投时是补发的时间（7 #Q104） | — |
 | `content_hash` | varchar(64) | 是 | — | 逐句与元信息的摘要哈希；回看重拉时比对，已投递的会议内容变了写一条警告日志（设计 9.10.2 的 `TRANSCRIPT_CHANGED`） | 9.3.1 |
 | `dispatched_at` | timestamptz | 是 | — | 投递给 Python 识别成功的时间；非空 = 已进入识别，回看不再改原文（拿到 SQS 发送成功结果才写，见下方「投递与补投」） | 9.3.1、第八章 #30 |
 | `created_by` / `created_at` / `updated_by` / `updated_at` | — | — | — | 审计（基类，系统写入记 `"1"`）。`created_at` 即首次入库时间（会议行只在首次拉到时插入，回看重拉与补拉句子都更新同一行）；Raw Data 的 `Ingested at` 列与原文页的 `captured` 读它（设计 9.3.2 的 `ingested_at` 不另存） | 9.3.3、9.3.5 |
@@ -562,7 +562,7 @@ Java 的 4 项 `cio.fireflies.sync.*` 漏配时用上表默认值；它们与 `c
 | 响应 | `Result<T>` = `{success, code, message, data}`；业务错误 HTTP 200 + `success:false`；参数校验失败 HTTP 422，响应体为 `ErrorResponse{message, errors}`；错误码见 3.6 | 同结构；业务错误 HTTP 200 + `success:false` + 数字码（前端遇 ≥400 会弹全局横幅，码表见 3.6）；例外：改造的 file-registry 接口（API-33~36）沿用该模块现有的真实 HTTP 状态码（`_raise_business`） |
 | 分页 | `page`（从 0 起）/ `size` / `sort`，返回 `PageResponse{totalElements, content}` | `page`（从 1 起）/ `pageSize`，返回 `{items, total}`；日期区间 `dateFrom` / `dateTo`，按会议业务日期、含两端（设计 9.3.3） |
 | PGM / SA 判定 | `CompanyGroupService` 的一个方法：管理端 &&（任一角色 superAdmin \|\| 菜单码 `seeAllPortfolio`），Fireflies 接口首行断言，同时供 API-19 用 | 经 API-19 的新字段判定（`lgpi_api/current_user_api.py` 跟着加字段）；`auth_token` 缺失时在调 Java 之前就拒绝 |
-| 租户 | 除按 id 定位的接口外，各接口可选 `organizationId`（一律走 query 参数）：为空取会话租户；传了就按传入的组织执行，**不校验调用者是否属于该组织**（7 #Q17）；PGM / SA 角色照常校验。按 id 定位的接口（API-07、09、14、17、18）不收组织 id，按该行（名册行、标签行、会议）自身的租户执行，同样不校验；API-06、API-41（带 `sourceMeetingId` 时）与 API-08 由来源会议推出租户。公司端一律会话租户 | Summary Records 列表同左；API-32 带 `meetingId`、由会议推出租户；会议级接口（`/meetings/{meetingId}/*`、`/routing-rows/{rowId}/content`）与 API-31（`PATCH /routing-rows/{rowId}`）不收组织 id，按会议 / 该行所属租户执行，同样不校验；Goldie Base 的列表接口（API-30 与知识库列表 / 筛选项、Memory）不收组织 id，管理端一律按会话里的组织执行，会话没有组织时为空，与 chat 召回同源（7 #Q32） |
+| 租户 | 除按 id 定位的接口外，各接口可选 `organizationId`（一律走 query 参数）：为空取会话租户；传了就按传入的组织执行，**不校验调用者是否属于该组织**（7 #Q17）；PGM / SA 角色照常校验。按 id 定位的接口（API-07、09、14、17、18、47）不收组织 id，按该行（名册行、标签行、会议；API-47 是逐场按会议）自身的租户执行，同样不校验；API-06、API-41（带 `sourceMeetingId` 时）与 API-08 由来源会议推出租户。公司端一律会话租户 | Summary Records 列表同左；API-32 带 `meetingId`、由会议推出租户；会议级接口（`/meetings/{meetingId}/*`、`/routing-rows/{rowId}/content`）与 API-31（`PATCH /routing-rows/{rowId}`）不收组织 id，按会议 / 该行所属租户执行，同样不校验；Goldie Base 的列表接口（API-30 与知识库列表 / 筛选项、Memory）不收组织 id，管理端一律按会话里的组织执行，会话没有组织时为空，与 chat 召回同源（7 #Q32） |
 | 长任务 | Sync now 立即返回、异步拉取 | Start Extraction（整场重提或只补抽证词）、证词补抽 Retry 立即返回、后台执行，前端轮询 API-21（线上 CloudFront 约 30 秒无响应即回 504） |
 | 防过期提交 | — | 详情页的写接口都带 `updatedAt`（P1 乐观锁），0 行即提示刷新；凡改本场内容的写接口都要「碰」一下 P1 行。例外：名册同步 API-28 不带 `updatedAt`，按库里现状算、可重复调用，照样碰行（7 #Q44） |
 
@@ -737,7 +737,7 @@ Python：`{success:false, code, message, data}`，HTTP 200；五位数，同 fin
 | API-05 `lgUser` | `boolean`，每行现算、不存表：该行（当前状态那一版）任一邮箱忽略大小写命中本租户 LG 账号（本租户管理端用户、本租户公司的公司端用户，本租户含下级节点，同识别 ②）即 true；前端在列表与编辑弹框（PG-01c1）的姓名旁显示「LG user」标记（7 #Q51） |
 | API-15 | `validity`：`ALL`（缺省）\| `INVALID_ONLY` \| `HIDE_INVALID`；`sort`、`validity` 非法值拒绝、不回落；`size` 1~100 |
 | API-16 | `[{value, label}]` 的 `value`、`label` 都是显示名；不分页（每租户量小，与 Java `coding.md` §10 的分页要求不一致） |
-| API-43 ~ API-47（7 #Q104） | API-43 / 44 `{domains[]}`，规范化与校验同 API-10 / 11；API-45 的 `sort` 在 API-15 各项之外多一个 `organizer`，`size` 1~100，非法值拒绝、不回落；API-46 `[{value, label}]`，`value` 为域名、`label` 为 `@域名`，不分页；API-47 `meetingIds` 1~50 个（为空或超出按参数校验失败），返回 `{results[{meetingId, status}]}`，`status` 为 `CLAIMED`（已认领并投递）\| `SKIPPED`（已被别人认领或会议不存在）\| `NOT_DISPATCHED`（已认领、消息没发出去，下次拉取开始时补投）；细则见 [发起人域名与认领开发设计](./organizer-domain-claim-dev-design.md) 第 5 节 |
+| API-43 ~ API-47（7 #Q104） | API-43 / 44 `{domains[]}`，规范化与校验同 API-10 / 11；API-45 的 `sort` 在 API-15 各项之外多一个 `organizer`，`size` 1~100，非法值拒绝、不回落；API-46 `[{value, label}]`，`value` 为域名、`label` 为 `@域名`，不分页；API-47 `meetingIds` 1~50 个（为空或超出按参数校验失败），重复的 id 只处理一次，返回 `{results[{meetingId, status}]}`，`status` 为 `CLAIMED`（已认领并投递）\| `SKIPPED`（已被别人认领或会议不存在）\| `NOT_DISPATCHED`（已认领，但消息没发出去或 `dispatched_at` 没写上，下次拉取开始时补投）；细则见 [发起人域名与认领开发设计](./organizer-domain-claim-dev-design.md) 第 5 节 |
 | API-18 | 响应 `{sentences: [{order, speakerName, startTime, text}], hasMore}`；`startTime` 为秒（number，可带小数）；`limit` 1~500，前端每批 500，首批显示后在后台连续取完全篇（7 #Q29） |
 | 时间格式 | Raw Data 接口（API-15、17）的时间字段为 `yyyy-MM-dd'T'HH:mm:ss'Z'`（UTC） |
 
