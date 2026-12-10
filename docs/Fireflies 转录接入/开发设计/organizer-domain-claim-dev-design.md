@@ -183,8 +183,8 @@ Tab 从四个变五个，顺序：Fireflies Summary Records、Fireflies Configur
 │ [Search …] [All dates ▾] [All organizer domains ▾]           │
 │                                               Clear filters  │
 ├──────────────────────────────────────────────────────────────┤
-│ ☐ │ Meeting ID │ Title │ Date │ Time │ Duration │ Organizer │ │
-│   │ Participants │ Ingested at │ Raw transcript              │
+│ ☐ │ Meeting ID │ Title │ Date │ Time │ Organizer │           │
+│   │ Participants │ Raw transcript                            │
 ├──────────────────────────────────────────────────────────────┤
 │                                                     分页      │
 └──────────────────────────────────────────────────────────────┘
@@ -195,7 +195,7 @@ Tab 从四个变五个，顺序：Fireflies Summary Records、Fireflies Configur
 | 项 | Unclaimed Meetings |
 |---|---|
 | 可见 | 只有管理端 PGM / SA |
-| 列 | 多一列勾选框、一列 Organizer（发起人邮箱，没有时显示 `—`）；没有 Invalid 徽标 |
+| 列 | 多一列勾选框、一列 Organizer（发起人邮箱，没有时显示 `—`）；少 Duration、Ingested at 两列，让表格在常见宽度下不出横向滚动条（2026-12-10 用户定，先去掉）；没有 Invalid 徽标 |
 | 筛选 | 关键词、日期范围、发起人域名多选；没有参会人、有效性筛选 |
 | 行内操作 | Raw transcript，跳原文页 |
 | 批量操作 | Claim |
