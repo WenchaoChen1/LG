@@ -46,7 +46,7 @@
 | 情况 | `claim_pending` | 之后 |
 |---|---|---|
 | 名单为空 | `false` | 自动处理 |
-| 名单不为空，发起人邮箱 `@` 后的整段在名单里 | `false` | 自动处理 |
+| 名单不为空，发起人邮箱的域名在名单里 | `false` | 自动处理 |
 | 名单不为空，发起人邮箱的域名不在名单里 | `true` | 等认领 |
 | 名单不为空，会议没有发起人邮箱 | `true` | 等认领 |
 | devSupport 会议导入 | `false`（不判定） | 自动处理 |
@@ -54,7 +54,7 @@
 
 几点说明：
 
-- **匹配方式**：域名小写后完全相等才算。子域名不算，`mail.goldensection.com` 不匹配 `goldensection.com`。
+- **匹配方式**：域名取发起人邮箱第一个 `@` 之后、下一个 `@` 之前的那段，与待认领列表按域名筛选是同一口径。小写后完全相等才算。子域名不算，`mail.goldensection.com` 不匹配 `goldensection.com`。
 - **只判一次**：72 小时回看重拉到未投递的会议时会整场重写原文，重写不改 `claim_pending` 和 `claimed_by`。
 - **名单变更不追溯**：
   - 加了域名，之前因它待认领的会议不会自动放出来，要在 Unclaimed Meetings 里认领。
@@ -285,7 +285,7 @@ SQS 消息体不变。认领发的是 `fireflies-meeting-queue` 上现有的 `FI
 | 实体 `FfConnectionConfiguration` | 加 `organizerDomains`（jsonb，`List<String>`） |
 | 实体 `FfMeetingMetaInfo` | 加 `claimPending`（非空）、`claimedBy` |
 | `FfConfigurationServiceImpl` / `FfConfigurationController` | 加发起人域名的读与整份保存（API-43、API-44）。规范化与校验复用 Email Domain 的那一段，错误码与提示里的名称按名单区分 |
-| `FfSyncServiceImpl.pullMeetings` | 读连接配置时把发起人域名一并取出，带进本次拉取的上下文；导入的上下文不带名单，表示不判定 |
+| `FfSyncServiceImpl.pullMeetings` | 把已读出的连接配置里的发起人域名传给写库的方法；导入传空名单，表示不判定 |
 | `FfSyncServiceImpl.writeMeeting` | 新建会议时按 1.3 设 `claimPending`；重写已有会议时不动 `claimPending`、`claimedBy`（`copyMeta` 不带这两个字段）；会议是待认领时返回空，调用方不投递 |
 | `FfMeetingMetaInfoRepository.findUndispatchedIds` | 条件加 `claimPending = false` |
 | `FfMeetingMetaInfoRepository` 新方法 | 认领的条件更新：`claimPending` 为 `true` 才改成 `false` 并写 `claimedBy`，返回改了几行。方法名不用 `claim` 开头，同一个仓储里的 `claimRedispatch` 是另一个意思，可叫 `clearClaimPending` |
@@ -346,6 +346,7 @@ SQS 消息体不变。认领发的是 `fireflies-meeting-queue` 上现有的 `FI
 9. **后端不校验调用者是否属于传入的租户**（7 #Q17），认领接口沿用：按会议自身的租户执行，只校验 PGM / SA 角色。
 10. **Python 日志里看不出一场会是认领来的**：`trigger` 是 `SYNC_NOW`。要查看会议表的 `claimed_by`。
 11. **Java、Web 要同批上线**。只上 Web 时新 Tab 的接口不存在；只上 Java 时没有入口配名单，行为不变。
+12. **devSupport 导入撞上待认领的会议（不改，2026-12-10 用户定）**。导入的会议 id 正好等于一场待认领的会议时：原文被整场重写，发起人邮箱被清空（导入的会议没有这个字段），之后它在 Unclaimed Meetings 里没有发起人、也筛不到域名；导入页的结果显示 `Already exists`，提示写的是「已处理过、没有变化」，与实际不符。只发生在测试用的导入页，上线前会封掉。
 
 ## 9. 测试
 
