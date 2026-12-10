@@ -289,9 +289,9 @@ SQS 消息体不变。认领发的是 `fireflies-meeting-queue` 上现有的 `FI
 | `FfSyncServiceImpl.writeMeeting` | 新建会议时按 1.3 设 `claimPending`；重写已有会议时不动 `claimPending`、`claimedBy`（`copyMeta` 不带这两个字段）；会议是待认领时返回空，调用方不投递 |
 | `FfMeetingMetaInfoRepository.findUndispatchedIds` | 条件加 `claimPending = false` |
 | `FfMeetingMetaInfoRepository` 新方法 | 认领的条件更新：`claimPending` 为 `true` 才改成 `false` 并写 `claimedBy`，返回改了几行。方法名不用 `claim` 开头，同一个仓储里的 `claimRedispatch` 是另一个意思，可叫 `clearClaimPending` |
-| 待认领列表与认领的服务（新） | API-45、API-46、API-47。认领逐场调上面的条件更新，抢到的再投递；投递复用 `FfSyncServiceImpl` 现有的「发消息 → 拿到消息 id 才写 `dispatched_at`」，给它开一个公开入口 |
+| 认领的服务（新） | API-47。认领逐场调上面的条件更新，抢到的再投递；投递复用 `FfSyncServiceImpl` 现有的「发消息 → 拿到消息 id 才写 `dispatched_at`」，给它开一个公开入口 |
 | `FfMeetingListQueryRepositoryImpl` | Raw Data 的两条查询加 `claim_pending = false`；待认领列表复用同一套拼接，条件换成 `claim_pending = true`，另加发起人域名筛选与 `organizer` 排序；加一条发起人域名去重查询 |
-| `FfRawDataServiceImpl` | 公司端能否看这场会的判断加「不是待认领」；原文页页头出参加 `claimPending` |
+| `FfRawDataServiceImpl`、`FfRawDataController` | 公司端能否看这场会的判断加「不是待认领」；原文页页头出参加 `claimPending`；待认领列表与发起人域名筛选项（API-45、API-46）也放这里，与 Raw Data 共用排序解析、日期口径与参会人显示名（排序白名单另一份，多一个 `organizer`） |
 | 单测 | 判定的六种情况（1.3 的表）；重写不改待认领状态；补发跳过待认领；认领的抢占、三种结果、超过 50 个；Raw Data 两端排除；公司端原文页对待认领的会议返回不存在 |
 
 读过代码、确认不用改的：
