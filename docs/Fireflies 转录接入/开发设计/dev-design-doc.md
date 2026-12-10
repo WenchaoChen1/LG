@@ -644,7 +644,7 @@ API-26、API-27 已删除（7 #Q44、#Q56），编号不复用。
 | PG-01c1 | 编辑时用 API-05 的行数据预填（含 `lgUser` 标记） | Confirm：新增 API-06，编辑 API-07；新增时姓名失焦查重：API-41 |
 | PG-01c2 | API-12 | `Add "<值>"`：API-13；删除：API-14 |
 | PG-01d | API-15、API-16 | 搜索、日期 / 参会人 / 有效性筛选、排序、分页：API-15 |
-| PG-01e | API-45、API-46 | 搜索、日期 / 发起人域名筛选、排序、分页：API-45；Claim：API-47（之后刷新 API-45）；Raw transcript 跳 PG-03 |
+| PG-01e | API-45、API-46 | 搜索、日期 / 发起人域名筛选、排序、分页：API-45；Claim：API-47（不论成败，之后刷新 API-45、API-46）；Raw transcript 跳 PG-03 |
 | PG-02 | API-21、API-32 | Start Extraction：API-22（整场重提或只补抽证词，之后轮询 API-21）；Confirm & Apply：API-23（返回 40903 时二次确认后带 `confirmWarnings=true` 再调一次；成功后刷新 API-21）；行内 Save：API-24（有命中时确认后再调一次）；证词补抽 Retry：API-29；Discard Changes 只在前端 |
 | PG-02a | 用 API-21 的 `registryForm`；API-12 | Confirm：API-25；姓名失焦查重：API-41；标签维护：API-13 / 14 |
 | PG-02b | 用 API-21 的 `registryForm`（含 `versionId`）；API-12 | Confirm：API-42 → API-07（带 `sourceMeetingId`）→ 关窗后 API-28 → 刷新 API-21；标签维护：API-13 / 14 |

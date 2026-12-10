@@ -211,7 +211,7 @@ Tab 从四个变五个，顺序：Fireflies Summary Records、Fireflies Configur
 | Clear filters | 工具栏 | 有筛选生效时显示 | 清空日期与域名筛选，不清关键词（同 Raw Data） | API-45 | 否 | — |
 | 列头排序 | 表头（勾选框与操作列除外） | — | 同 Raw Data | API-45 | 否 | — |
 | 分页 | 表格下方 | — | 同 Raw Data：10 / 20 / 50，默认 10 | API-45 | 否 | — |
-| 勾选 | 每行、表头 | — | 表头的勾选框选中或取消当前页全部。翻页、排序、改筛选、切换租户、认领完成后清空勾选 | — | — | — |
+| 勾选 | 每行、表头 | — | 表头的勾选框选中或取消当前页全部，没有跨页全选。翻页、改每页条数、排序、改筛选、提交关键词、列表重新加载（含 Retry）、切换租户、认领完成（成功或失败）后清空勾选 | — | — | — |
 | Claim | 标题右侧 | 勾选了至少一行；没勾选时置灰，文字为「Claim」；勾选后文字为「Claim (N)」 | 提交勾选的会议 | API-47 | 是，见下 | 见下 |
 | Raw transcript | 行内 | — | 跳 PG-03 原文页，带 `org` | — | — | — |
 | 视图记忆 | — | — | 搜索、筛选、排序、页码存 sessionStorage，规则同 Raw Data；键单独一个；勾选不记 | — | — | — |
@@ -222,15 +222,15 @@ Tab 从四个变五个，顺序：Fireflies Summary Records、Fireflies Configur
 |---|---|
 | 标题 | Claim 3 meetings?（一场时为 Claim 1 meeting?） |
 | 正文 | They will be identified and extracted, and will appear in Fireflies Summary Records. This can't be undone. |
-| 按钮 | Cancel / Claim（主按钮，不是红色） |
+| 按钮 | Cancel / Claim（主按钮，不是红色）；默认焦点在 Cancel。请求期间 Claim 转圈、Cancel 置灰、按 Esc 不关，完成后弹框自动关闭（2026-12-10 用户定：避免以为点 Cancel 能撤回，也避免关框后把同一批再提交一次） |
 
-**认领结果**（顶部 toast；之后刷新列表、清空勾选）
+**认领结果**（顶部 toast；不论成功失败，之后都刷新列表与发起人域名选项、清空勾选：中途出错时前面的会议可能已被认领，认领掉某个域名的最后一场后选项里也不该再有它）
 
 | 情况 | 文案 |
 |---|---|
-| 全部 `CLAIMED` 或 `NOT_DISPATCHED` | 3 meetings claimed.（一场时为 1 meeting claimed.） |
-| 有 `SKIPPED` | 2 meetings claimed. 1 was already claimed by someone else. |
-| 请求失败 | Failed to claim meetings. |
+| 全部 `CLAIMED` 或 `NOT_DISPATCHED`（成功提示） | 3 meetings claimed.（一场时为 1 meeting claimed.） |
+| 有 `SKIPPED`（警告提示） | 2 meetings claimed. 1 was already claimed by someone else.（没抢到多于一场时用 were，如 0 meetings claimed. 2 were already claimed by someone else.） |
+| 请求失败（错误提示） | Failed to claim meetings.（固定文案，不显示后端原因：这个页面上后端会拒绝的情况触发不了，剩下的多是网络或服务端错误；2026-12-10 用户定） |
 
 `NOT_DISPATCHED` 对用户来说已经认领成功，只是处理会晚到下一次拉取，不单独提示。
 
