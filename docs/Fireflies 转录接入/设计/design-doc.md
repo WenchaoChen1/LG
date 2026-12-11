@@ -140,7 +140,7 @@ GS 内部与 GS → Partner 没有基金层：绑不到公司的内容不写 1b�
 | 条目 | 摘要 | 正文 | 来源 |
 |---|---|---|---|
 | GS → 创始人 | 1a = 1b，≤150 词 | Founder KB = Portfolio KB，不设长度上限 | Fireflies `summary.overview` → 大模型整理为 markdown；overview 为空时从原始转录生成 |
-| 公司层（GS 内部 / Partner） | 1b，≤150 词 | Portfolio KB markdown（Partner 分两节，5.4），**附原始转录链接、不复制原文**（指向 Raw Data 详情页 9.3.5，按 9.3.6 鉴权，实际只对 PGM / SA 有效；基金层同此） | 原始转录（第六章） |
+| 公司层（GS 内部 / Partner） | 1b，≤150 词 | Portfolio KB markdown（Partner 分两节，5.4），**附原始转录链接、不复制原文**（指向 Raw Data 详情页 9.3.5，按 9.3.6 鉴权：PGM / SA 全部可开，PM 与公司端只开本人受邀的会议；基金层同此） | 原始转录（第六章） |
 | 基金层（LP） | 1b 基金层，≤150 词 | 基金层 markdown（四节，开发设计 7 #Q80），附原始转录链接 | 原始转录 |
 | 证词两版 | 不写 | 首行为条目的标题句（3.4）；此人本场各条合成一块，每条一段、段首为专长标签名（开发设计 7 #Q77、#Q85） | 原始转录 |
 | Cross-Company | 不写 | 只放 `statement`，本场各条合成一块，每条一段、段首为程序按 `category`（6.9（P6））加的标签；类别不另存，标题不带类别（开发设计 7 #Q77）；P6 的行业 / 阶段 / 问题类型标签不落库 | 原始转录 |
@@ -1076,7 +1076,7 @@ Fireflies Management 五页以 Tab 组织，顺序：Summary Records（带 Pendi
 
 公司端与 PM 都能经 Goldie 召回审核放行后的跨公司内容，PM 也能在 Tab 里看到（第十章 #43）。
 
-**权限**：Fireflies Management 五页限本租户的 PGM / Super Admin，PM 看不到也改不了名册（第十章 #84）；例外：Raw Data Tab 另对受邀的公司端用户开放（9.3.6，第十章 #90）。Summary Records 即《会议内容提取规则》III 的「会议管理页」。
+**权限**：Fireflies Management 五页限本租户的 PGM / Super Admin，PM 看不到也改不了名册（第十章 #84）；例外：Raw Data Tab 另对受邀的公司端用户与 PM 开放、只列本人受邀的会议（9.3.6，第十章 #9、#90）。Summary Records 即《会议内容提取规则》III 的「会议管理页」。
 
 **PM 与 PGM / SA 的判定**（Fireflies Management 五页与 Goldie Base 两个新 Tab 同用）：**PGM / SA = 管理端用户，且 superAdmin 或角色菜单含 `seeAllPortfolio`**；PM = 管理端其余用户。没挂该菜单的 Super Admin 在现有 `CompanyGroupServiceImpl.getIsGroupManager`（只看菜单码）下不算组管理员，本功能按 PGM / SA 处理。Java 把判定收成一个方法，Java 侧三页（Configuration、Cheat Sheet、Raw Data）直接用，并暴露给 Python（如 `/users/current` 加布尔字段），Python 据此给出可点标志 / 拒写；前端不自己判角色，用后端返回的标志位（如 `canManage`、按行的可点标志）。见第八章 #22。
 
@@ -1305,7 +1305,7 @@ Failed / Disconnected --Link 成功 或 Sync 成功--> Connected
 
 > **长会议**：接口支持按 `sentence_order` 区间取，这是**加载批次、不是分页**：首批显示后前端在后台连续取完全篇（每批 500 句），整篇直接渲染、不用虚拟滚动，保证 Ctrl+F 覆盖全篇（开发设计 7 #Q29）。
 
-> **系统内唯一保留原文措辞的界面**，其余经 Goldie 触达的产物都已去逐字化（1.4）。只给管理端 PGM / Super Admin 与**受邀参加该会议的创始人本人**（9.3.6）。《会议内容提取规则》I「面向 Founder 的界面绝不呈现原始逐字表述」针对派生产物，不限制参会人读自己受邀那场会的原文（1.9，第十章 #66），中途离场后的内容同样可见。
+> **系统内唯一保留原文措辞的界面**，其余经 Goldie 触达的产物都已去逐字化（1.4）。只给管理端 PGM / Super Admin 与**受邀参加该会议的本人**（创始人等公司端用户与 PM，9.3.6）。《会议内容提取规则》I「面向 Founder 的界面绝不呈现原始逐字表述」针对派生产物，不限制参会人读自己受邀那场会的原文（1.9，第十章 #66），中途离场后的内容同样可见。
 
 #### 9.3.6 权限与留存
 
@@ -1314,7 +1314,7 @@ Failed / Disconnected --Link 成功 或 Sync 成功--> Connected
 | 谁 | 能看什么 |
 |---|---|
 | **PGM / Super Admin** | 本租户全部会议；待认领的在 Unclaimed Meetings 里看（9.3.7） |
-| **Portfolio Manager** | **不可见**：菜单不出，接口同样拒绝 |
+| **Portfolio Manager** | 同创始人本人：仅自己受邀的会议的列表项与详情（口径同下一行）。页面只显示 Raw Data Tab、无租户切换下拉；菜单需管理员在 Roles Management 给 PM 角色挂上 Fireflies Management（开发设计 7 #Q107，第十章 #9） |
 | **创始人本人**（公司端） | 仅自己受邀（账号邮箱在 `participants` 内）的会议的列表项与详情；会议所属租户须是其会话机构或其任一上级（第十章 #95；无关租户与下级机构的会议看不到）；待认领的会议看不到，认领后才能看（9.3.7） |
 | 同公司未受邀的公司端用户（含 Company Admin） | 不可见（第十章 #66） |
 
@@ -2370,8 +2370,8 @@ Email Domain 增改不触发，打开会议也不重新匹配，由管理员在�
 |---|---|
 | 原有业务 | 原知识库页业务原样搬入：列、文件名搜索、上传者筛选、下载、按端分叉、分页（默认每页 10 条，可选 10 / 20 / 50；手机端隐藏条数选择、用小号）不变，本功能其他列表的分页一律对齐这里（开发设计 7 #Q43）；设计稿的 Source 筛选与按公司 / 上传者搜索不做（开发设计 7 #Q24a）；纳入 `FIREFLIES` 与对公司端普通用户放开会议文件见第八章 #11、#12 |
 | Source 列 | 两端都有。`Goldie`：来自 Chat 的文件（登记为 `KNOWLEDGE_BASE` / `SESSION_UPLOAD`）；`Fireflies`：会议派生条目（登记为 `FIREFLIES`，1.2） |
-| Fireflies 可点 | 跳到所属会议的 Raw Data 详情（9.3.5），**仅当查看者有该会议的 Raw Data 权限**（9.3.6）：PGM / SA 全部可点；公司端只有本人参加过的会议可点，跳到公司端的 Raw Data Tab 详情（9.3.6，第十章 #90）。可否点由**后端按行算出**随列表返回 |
-| 不可点 | PM（无 Raw Data 权限，9.3.6；另见第十章 #9）、未参加该会议的公司端用户：显示为普通文字 |
+| Fireflies 可点 | 跳到所属会议的 Raw Data 详情（9.3.5），**仅当查看者有该会议的 Raw Data 权限**（9.3.6）：PGM / SA 全部可点；PM 与公司端只有本人参加过的会议可点（PM 见开发设计 7 #Q107），跳到公司端的 Raw Data Tab 详情（9.3.6，第十章 #90）。可否点由**后端按行算出**随列表返回 |
+| 不可点 | 未参加该会议的 PM 与公司端用户：显示为普通文字 |
 | Portfolio / Company 两列 | 不关联时显示 `—`。只在管理端出现；手机端折行 `renderMobileMeta` 对空值同样显示 `—`，并同样显示 Source。Portfolio 列取值见表下 |
 | 进本 Tab 的 Fireflies 文件 | 只取登记为 `FIREFLIES` 的条目：GS → 创始人的 Founder KB / Portfolio KB 正文，GS 内部 / Partner 的公司层 Portfolio KB，LP 的基金层 Portfolio KB。证词与跨公司登记为 `FIREFLIES_TESTIMONY` / `FIREFLIES_CROSS_COMPANY`，不进本 Tab（开发设计 7 #Q42） |
 | From Chat / Uploaded By | Fireflies 行两列都显示 `—`（开发设计 7 #Q25a） |
@@ -2483,7 +2483,7 @@ Portfolio 列一律纯文字：有公司的显示该公司所属 Portfolio（只
 
 | # | 事项 | 当前处理 |
 |---|---|---|
-| 9 | PM 没有 Raw Data 权限，但 Portfolio KB 文档里的原始转录链接（及 Knowledge Base Tab 的 Source 列）指向 Raw Data | **待确认**：现 PM 不能看 Raw Data，Source 列对 PM 为纯文字；是否给 PM 开放相关会议的原文请确认，若放开，Source 列对 PM 随之可点 |
+| 9 | PM 没有 Raw Data 权限，但 Portfolio KB 文档里的原始转录链接（及 Knowledge Base Tab 的 Source 列）指向 Raw Data | **已定（2026-12-11，开发设计 7 #Q107）**：PM 与公司端同一口径，只看本人受邀会议的 Raw Data；Source 列与原始转录链接对 PM 本人受邀的会议可点，其余仍为纯文字。菜单由管理员给 PM 角色挂上 |
 | 13 | "被标记为专家"的判定口径；名册里的 LG 平台用户 | 该人在 Cheat Sheet 按会议日期生效的版本带至少一个专长标签（1.11）。名册可含 LG 平台用户：确认其为专家时建 Role = Founder 的条目（角色取自平台账号、只读；这条记录只贡献名册关联与专长标签，不改他的角色与公司，开发设计 7 #Q47；确认框保存一律写名册，开发设计 7 #Q51），其参会人胶囊也可弹确认框（9.5.6）；Cheat Sheet 编辑弹框按邮箱现算、在姓名旁标 `LG user`（9.7.4），不加字段。请需求方知悉：这是《Cheat Sheet》「Founder 指未使用 LG 平台的人」的例外 |
 | 19 | 管理端在 Memory 页看到 GS → 创始人摘要的层级 | 只写 APP 条目（摘要与正文合投一条，开发设计 7 #Q42），管理端在 Company Memory 层看到、不在 Portfolio Memory 层（1.1）；若需求方要求进 Portfolio Memory 层，需另写 ADMIN 条目 |
 | 20 | Memory 摘要的格式 | 产出为 markdown，Memory 页按 markdown 渲染：详情弹框渲染，列表两行预览去掉标记；提示词不改（开发设计 5.8） |
