@@ -47,7 +47,7 @@
 各步的口径：
 
 - **比较键**：去掉 `(Unverified)`，只留字母和数字，忽略大小写。比现有的姓名完全匹配多去一层标点，因为 Fireflies 会去掉说话人名里的标点（出席 `Travis L. Johnson`，说话人 `Travis L Johnson`）。只用在第 1、2 步。
-- **机器人关键词**（不分大小写）：`notetaker`（含 `note taker`、`note-taker` 写法）、从词头开始的 `otter.ai` 与 `read.ai`（`Harry Potter.Ai` 不算）、`fireflies`、`fathom`、`recorder`、`meeting notes`，以及前后不挨着字母的 `bot`（`Spotlight.ai-Bot`、`Meeting_Bot` 算，`Abbott` 不算）。比之前先把名字里和英文字母同形的西里尔、希腊、亚美尼亚、切罗基字母换回英文字母，删掉零宽字符等看不见的字符，全角、数学粗体等花体字母也变回普通字母：机器人常这样改名，Fireflies 自己的机器人名字 `Fireflies.ai Notetaker` 里的 i、a、e 就是西里尔字母（2026-12-11 UAT 发现）；只用于判断，存的名字不变。只影响建不建旁听行，Raw Data、参会人推断的线索、姓名剥离清单照旧用完整的出席记录。
+- **机器人关键词**（不分大小写）：`notetaker`（含 `note taker`、`note-taker` 写法）、从词头开始的 `otter.ai` 与 `read.ai`（`Harry Potter.Ai` 不算）、`fireflies`、`fathom`、`recorder`、`meeting notes`，以及前后不挨着字母的 `bot`（`Spotlight.ai-Bot`、`Meeting_Bot` 算，`Abbott` 不算）。比之前先把名字里和英文字母同形的西里尔、希腊、亚美尼亚、切罗基字母换回英文字母，删掉看不见的字符（按 Unicode 类别删格式字符与不占位的附加符号，如零宽空格、软连字符、变体选择符；UAT 上 Boostpoint 在 Notetaker 中间插了变体选择符），全角、数学粗体等花体字母也变回普通字母：机器人常这样改名，Fireflies 自己的机器人名字 `Fireflies.ai Notetaker` 里的 i、a、e 就是西里尔字母（2026-12-11 UAT 发现）；只用于判断，存的名字不变。只影响建不建旁听行，Raw Data、参会人推断的线索、姓名剥离清单照旧用完整的出席记录。
 - **第 4 步的「只有一个词」**：姓名去掉 `(Unverified)` 后只有一段，且是英文（`Nico`、`Nico2` 算，`David 张`、`Nico Smith` 不算）。
 - **第 3、4 步对上多位受邀人**：同现有规则，只有这几位都是名册里的同一个人才挂到第一位，否则不采纳，落到第 5 步。
 - **第 4 步不给说话人用**：说话人配错，他说的话会算到别人头上。
