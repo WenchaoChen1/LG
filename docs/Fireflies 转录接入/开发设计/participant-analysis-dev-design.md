@@ -256,7 +256,7 @@ Status 是会议本身的状态，和外层的数字不是一一对应：外层 
 | Web | `firefliesService.test.ts` | `listParticipantAnalysis`、`listParticipantMeetings` 的参数与失败抛错 |
 | Web | `participantAnalysis/hooks/useParticipantMeetings.test.tsx`、`utils/participantMeetings.test.ts` | 展开区的请求、翻页、失败重试、丢弃过期响应；状态文字与标题链接 |
 | Web | `participantAnalysis/hooks/useParticipantAnalysis.test.tsx` | 换租户、换筛选、搜索、换排序、翻页、换每页条数后展开的行全部收起；默认不带 `maintained`、每页 50；Maintained 下拉三个选项各自发出的 `maintained`；换每页条数回到第 1 页 |
-| Web | `participantAnalysis/components/OrganizationTreeSelect.test.tsx` | 用真的 antd 组件：打开即全部展开；按名称搜索、清空搜索后仍全部展开；点选回调组织 id、清空回调 undefined；组织树还在取时点不开 |
+| Web | `fireflies/components/OrganizationTreeSelect.test.tsx` | 用真的 antd 组件：打开即全部展开；按名称搜索、清空搜索后仍全部展开；点选回调组织 id、清空回调 undefined；组织树还在取时点不开 |
 
 ## 7. 不做
 
