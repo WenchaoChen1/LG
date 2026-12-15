@@ -13,6 +13,7 @@
 
 - **生成时间**：2026-12-14
 - **说明**：本文档由代码静态分析得出，未在任何环境实际执行。凡标「待确认」的预期结果，以实测为准并回填。
+- **补充（2026-12-15）**：Manual Sync 的拉取结果由 Redis 改存数据库，并加了拉取统计与识别统计（CIOaas-api `418e616d1`~`dffcc2997`、CIOaas-web `933e06a13`~`6177e98fe`）。发版核对第 3 项、R41 与十一节 TC-109 ~ TC-115、TC-117 已按新代码更新，其余用例的基线不变。
 
 ## 阅读说明
 
@@ -55,7 +56,7 @@
 |---|---|---|
 | 1 | Java 迁移 `CIOaas-api/deploy/upgrade_doc/sprint124/V1__ff_meeting_organizer_email.sql` 已执行 | **必须先于 Java 发版**。未执行时所有读写 `ff_meeting_meta_info` 的接口都会报错（Raw Data、拉取等） |
 | 2 | Python 迁移 `CIOaas-python/sql/migrations/business/V037__sprint123_fireflies_meeting_state_unknown_by_admin.sql` 已**重跑** | sprint123 的文件在本 sprint 被就地追加了第 2~4 段；已执行过旧版的环境要重跑一遍。第 1 段须在 Python 发版前执行 |
-| 3 | Redis 可用 | Manual Sync 的结果存 `fireflies:range-sync-result:{organizationId}` |
+| 3 | Java 建表 `CIOaas-api/deploy/upgrade_doc/sprint124/V2__ff_range_sync_run.sql` 已执行 | **先于 Java 发版**。Manual Sync 的结果存 `ff_range_sync_run`（每次按日期范围拉取一行）与 `r_ff_range_sync_run_meeting`（这次新入库、重写的会议）；不执行时 `ddl-auto` 只建表、不建索引与唯一约束。不再用 Redis |
 | 4 | Fireflies 回溯配置 | `cio.fireflies.sync.first-lookback-days`（默认 14；uat 7、staging 2、prod 90 且必须显式配置）、`cio.fireflies.sync.lookback-hours`（默认 72；staging 48） |
 
 ### 账号
@@ -156,7 +157,7 @@
 | # | 类型 | 变更描述 |
 |---|---|---|
 | R40 | 功能 | Dev Support 左侧新增分组 `Fireflies Management`，含 `Participant Analysis`、`Manual Sync` |
-| R41 | 新功能 | Manual Sync 页：选租户 + UTC 日期范围（不晚于今天、最多 31 天）拉取会议；不推进 `Last sync` |
+| R41 | 新功能 | Manual Sync 页：选租户 + UTC 日期范围（不晚于今天、最多 31 天）拉取会议；不推进 `Last sync`。拉取结果存库，页面以结果卡片显示最近一次的结论、拉取统计与识别统计，识别没处理完时每 10 秒自动刷新 |
 | R42 | 新功能 | Participant Analysis 页：按受邀邮箱统计会议数，可展开看该邮箱的会议 |
 | R43 | 样式 | Dev Support 下未自带颜色的 hover 提示改为白底 |
 
@@ -569,28 +570,40 @@
 | | | | 起止选同一天 | `Sync` 可点 |
 | | | | 换一个租户 | 已选的日期范围保留 |
 | TC-109 | 手动同步成功的完整流程 | 一个 key 有效的租户；已知某段日期有会议，其中至少一场在增量回溯窗口之外、尚未入库；记下该租户当前的 `Last sync` | 选该租户与这段日期，点 `Sync` | 按钮变为 `Syncing…` 并置灰；顶部提示 `Sync started.`；表单下方信息条 `Syncing {起} – {止}…`（如 `Syncing Nov. 1, 2026 – Nov. 30, 2026…`） |
-| | | | 等待（页面每 5 秒查询一次状态） | 同步结束后变为绿色 `Sync finished for {起} – {止}. New meetings appear in Raw Data and are processed automatically.`；按钮恢复为 `Sync` |
+| | | | 等待（页面每 5 秒查询一次状态） | 同步结束后 `Syncing…` 信息条消失，表单下方出现结果卡片 `Last date-range sync`：标题旁 `Started {时间} · Finished {时间}`（UTC，格式同 `Last sync`）、`Refresh` 按钮；绿色结论 `Sync finished for {起} – {止}. New meetings appear in Raw Data and are processed automatically.`；下面是 `Pull`、`Identification` 两组计数；按钮恢复为 `Sync` |
 | | | | 查看信息条里的 `Last sync` | **与同步前相同** |
 | | | | 到 `/fireflies?tab=rawData` 切到该租户 | 该日期范围内的会议已出现，包括回溯窗口之外的那一场 |
 | | | | 稍后查看 Summary Records | 新拉到的会议进入正常的识别与提取流程 |
 | | | | 核对范围两端 | 开始时间在起始日 00:00 UTC 与结束日 23:59 UTC 的会议都被拉到 |
+| | | | 核对 `Pull` 计数 | 共 9 项：`Fetched`、`Filtered out`、`New`、`Rewritten`、`Skipped (already dispatched)`、`Save failed`、`Dispatched`、`Dispatch failed`、`Redispatched (earlier undispatched)`；`New` 等于这次 Raw Data 里新出现的会议数；`Fetched` = `New` + `Rewritten` + `Skipped` + `Save failed` |
+| | | | 刚结束时查看 `Identification` | 项目依次为 `Meetings`、`Not dispatched (retried on next sync)`、`Not received yet`、`Processing`、`Passed`、`Invalid`、`Identification failed`、`Pending`（下方小字列出 `To identify` / `To confirm expert` / `To review` 各自的数量与 `A meeting can have several reasons.`）、`Unknown`（下方小字 `Meeting type set by AI, counted apart from the statuses; admin changes excluded.`）；`Meetings` = `New` + `Rewritten`；`Not received yet` 或 `Processing` 大于 0 时，右上角小字带 ` · refreshing every 10 seconds` |
+| | | | 停在页面上等待 Python 处理（不点任何按钮） | 计数每 10 秒自动更新；`Not received yet` 与 `Processing` 都变为 0 后，` · refreshing every 10 seconds` 消失、不再自动请求（开发者工具 Network 可见） |
+| | | | 识别跑完后与 Summary Records 对照 | 这次新拉会议中 Passed、Pending 的数量一致；`Unknown` 只算首轮识别跑完、AI 判为 Unknown 的会议，不含还在处理的、Invalid 的 |
+| | | | 点 `Refresh` | 按钮转圈后计数刷新；让该请求失败时顶部提示 `Could not refresh the sync result.`，卡片保持原样 |
 | TC-110 | 已入库的会议不会重复 | 接 TC-109 | 对同一租户、同一日期范围再点一次 `Sync` | 同步成功 |
 | | | | 查看 Raw Data | 没有重复的会议 |
 | | | | 查看 Summary Records | 已处理的会议没有被重新处理 |
+| | | | 查看结果卡片 | `New` 为 0，已入库的会议计入 `Skipped (already dispatched)`；`Identification` 的 `Meetings` 为 0（只统计这次新入库与重写的会议） |
 | TC-111 | 与其它同步互斥 | 一个 key 有效的租户 | 在 `/fireflies?tab=configuration` 点 `Sync now`，立刻到 Manual Sync 对同一租户点 `Sync` | 顶部提示 `A sync is already in progress for this tenant.`；不出现表单下方的信息条；按钮保持 `Syncing…` 直到那次同步结束 |
-| | | | 等那次同步结束 | 按钮恢复；不显示完成文案（不是本页发起的） |
+| | | | 等那次同步结束 | 按钮恢复；表单下方不出现完成提示；结果卡片显示的仍是该租户上一次按日期范围同步的结果（`Sync now` 不记结果；从未做过按范围同步时显示 `No date-range sync has run for this tenant yet.`） |
+| | | | 页面打开后，在另一个窗口对租户 A 点 `Sync now`，再回本页选中 A | 按钮置灰显示 `Syncing…`、不显示结果卡片，每 5 秒查询状态直到那次同步结束 |
 | | | | 反过来：Manual Sync 进行中，到 Configuration 点 `Sync now` | 被拒，提示已有同步在进行 |
 | | | | 快速连点两次 `Sync` | 只发起一次（点下后按钮立刻置灰、Tenant 下拉禁用） |
 | TC-112 | 租户没有 key 或 key 已失效 | 租户 A 的 key 已失效；租户 B 在页面打开后被 Remove 了 key | 选 B 与一段日期，点 `Sync` | 红色信息条 `This tenant has no Fireflies API key linked.` |
-| | | | 选 A 与一段日期，点 `Sync` | 同步结束后红色信息条 `Fireflies rejected the API key. Re-link the key on the Configuration page.`；信息条里的状态变为 `Failed` |
+| | | | 选 A 与一段日期，点 `Sync` | 同步结束后红色信息条 `Fireflies rejected the API key. Re-link the key on the Configuration page.`；信息条里的状态变为 `Failed`；结果卡片结论为红色 `Sync failed for {起} – {止}. Check the server log for the reason.` |
 | TC-113 | 发起失败与结果不可用 | 选中一个租户与日期范围 | 断网后点 `Sync` | 红色信息条 `Could not start the sync. Please try again.`；按钮恢复可点 |
-| | | | 正常发起后，在同步结束前让 `…/sync-range/result` 请求失败 | 结束后蓝色信息条 `Sync ended for {起} – {止}, but its result is unavailable. Check Raw Data or the server log.` |
+| | | | 正常发起后，在同步结束前让 `…/sync-range/result` 请求失败 | 结束后蓝色信息条 `Sync ended for {起} – {止}, but its result is unavailable. Check Raw Data or the server log.`；不显示旧的结果卡片；另有提示 `Couldn't load the sync result.` 带 `Retry` |
+| | | | 恢复请求后点 `Retry` | 提示消失，显示这次的结果卡片 |
+| | | | 让 `…/sync-range/result` 请求失败后选中一个租户 | 先短暂显示 `Loading the last sync result…`，然后是 `Couldn't load the sync result.` 与 `Retry`；不显示 `No date-range sync has run…` |
+| | | | 【后台】在同步进行中让后端写不进 `ff_range_sync_run`（需开发配合），同步结束后看页面 | 拉取照常进行；后端返回的是上一次记录，日期范围与这次不同，页面按结果不可用处理（蓝色信息条），不把旧结果当成这次的结论 |
 | | | | 同步过程中让状态查询偶尔失败一次 | 页面不提示，5 秒后继续查询 |
 | TC-114 | 切换租户时的信息条 | 两个 key 有效的租户 A、B | 对 A 发起同步，进行中切到 B | A 的信息条消失 |
 | | | | 对 B 也发起一次同步，再切回 A | 显示 A 自己的 `Syncing {A 的日期范围}…`；结束后显示 A 自己的结果 |
 | | | | 两边都结束后再来回切换 | 不再出现「正在同步」 |
-| | | | 同步结束后只改日期范围 | 上一次的结果信息条仍在，直到换租户或再次点 `Sync` |
-| TC-115 | 同步中刷新或离开再回来 | 对某租户发起同步 | 同步进行中刷新页面，重新选中该租户 | 按钮置灰并继续等待；结束后**不显示**完成文案（页面不再记得是自己发起的）；key 失效时仍会提示被拒 |
+| | | | 同步结束后只改日期范围 | 结果卡片仍在；换租户后显示那个租户最近一次的结果；再次点 `Sync` 后卡片隐藏，直到这次同步结束 |
+| | | | A 的识别还在自动刷新时切到 B | A 的自动刷新停止；B 的卡片不会被 A 晚到的响应覆盖 |
+| TC-115 | 同步中刷新或离开再回来 | 对某租户发起同步 | 同步进行中刷新页面，重新选中该租户 | 按钮置灰并继续等待；结束后结果卡片照样显示这次的结论与计数（结论来自后端记录，不依赖页面是否记得自己发起过）；key 失效时仍会提示被拒 |
+| | | | 第二天（超过 24 小时）再打开页面选中该租户 | 仍显示这个租户最近一次按日期范围同步的结果（不再过期） |
 | TC-116 | 【接口】日期范围校验 | PGM token；一个配了 key 的租户 | `POST /api/web/fireflies/connection/sync-range?organizationId=…`，body `fromDate` 晚于 `toDate` | `success=false`，`code=FF_SYNC_RANGE_INVALID`，`message` 为 `The date range must end no later than today (UTC) and cover at most 31 days.` |
 | | | | `toDate` 为 UTC 明天 | 同上 |
 | | | | 范围 32 天 | 同上 |
@@ -600,13 +613,16 @@
 | | | | 范围不合法且租户没有 key | 返回 `FF_SYNC_RANGE_INVALID`（范围校验在前） |
 | | | | 租户没有 key、范围合法 | `code=FF_NOT_CONNECTED`，`message` 为 `Link a Fireflies API key before syncing.` |
 | | | | 以 PM 或公司端 token 调用 | `You do not have access to Fireflies.` |
-| TC-117 | 【接口】同步结果查询 | PGM token | 一次成功的范围同步结束后，`GET /api/web/fireflies/connection/sync-range/result?organizationId=…` | `{"succeeded": true}` |
-| | | | 用失效的 key 触发一次范围同步，结束后查询 | `{"succeeded": false}` |
-| | | | 新一次范围同步刚开始时查询 | `{"succeeded": null}`（开始时即清掉上一次结果） |
-| | | | 查询一个从未做过范围同步的租户 | `{"succeeded": null}` |
-| | | | 做一次 `Sync now` 后查询 | 结果不变（`Sync now` 与每日定时不写这个结果） |
+| TC-117 | 【接口】同步结果查询 | PGM token | 一次成功的范围同步结束后，`GET /api/web/fireflies/connection/sync-range/result?organizationId=…` | `data.status` 为 `SUCCEEDED`；`fromDate` / `toDate` 等于请求的日期（`yyyy-MM-dd`）；`startedAt`、`finishedAt` 有值；`pull` 含 `fetched`、`filtered`、`inserted`、`rewritten`、`skipped`、`writeFailed`、`dispatched`、`dispatchFailed`、`redispatched`；`identification` 含 `total`、`undispatched`、`notReceived`、`processing`、`passed`、`pending`、`toIdentify`、`toConfirmExpert`、`toReview`、`invalid`、`failed`、`unknown`；都是非负整数；不再有 `succeeded` 字段 |
+| | | | 用失效的 key 触发一次范围同步，结束后查询 | `status` 为 `FAILED`，已累加的计数照样返回 |
+| | | | 新一次范围同步刚开始时查询 | 返回这次的记录：`status` 为 `RUNNING`，`finishedAt` 为 null，计数为 0 |
+| | | | 查询一个从未做过范围同步的租户 | `data` 为 null |
+| | | | 做一次 `Sync now` 后查询 | 结果不变（`Sync now` 与每日定时不记结果） |
 | | | | 查询另一个租户 | 结果互不串 |
-| | | | 【后台】查看 Redis `fireflies:range-sync-result:{organizationId}` | 值为 `SUCCEEDED` 或 `FAILED`，过期时间默认 24 小时 |
+| | | | 核对计数关系 | `identification.total` = `pull.inserted` + `pull.rewritten`；`toIdentify` + `toConfirmExpert` + `toReview` 可以大于 `pending`；`unknown` 不和各状态相加 |
+| | | | 隔几分钟再查同一次结果 | `pull` 不变；`identification` 随 Python 处理变化（`notReceived`、`processing` 减少，`passed`、`pending` 等增加） |
+| | | | 【后台】管理员把这次拉到的某场会议改成 Unknown 后再查 | `identification.unknown` 不变（不含管理员手改） |
+| | | | 【后台】查库 | `ff_range_sync_run` 该租户最新一行的状态、日期、各计数与接口一致；`r_ff_range_sync_run_meeting` 中该 `run_id` 的行数 = `inserted` + `rewritten`；Redis 里不再有 `fireflies:range-sync-result:*` |
 | TC-118 | 【接口】已连接租户列表 | 租户分别处于已连接、key 失效、已断开、Remove 过 key、从未 Link | PGM 调 `GET /api/web/fireflies/connections` | 只返回前三类；按租户名不区分大小写升序；每项含 `organizationId`、`organizationName`、`accountEmail`、`status`、`lastSuccessSyncAt`、`syncing`；不含 key 原文或掩码 |
 | | | | 某租户正在同步时调用 | 该租户 `syncing` 为 `true` |
 | | | | 用租户 A 的 PGM 调用 | 能看到其它租户（设计如此） |
