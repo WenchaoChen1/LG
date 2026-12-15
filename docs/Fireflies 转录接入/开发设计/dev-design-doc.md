@@ -514,8 +514,8 @@ Java 的 4 项 `cio.fireflies.sync.*` 漏配时用上表默认值；它们与 `c
 | Python | `sql/migrations/business/V035__sprint122_fireflies_routing_row_tab_index_anon.sql` | P7 加 `projected_at` 列并回填在线的存量行（取登记行的创建时间，7 #Q73）；重建 `idx_ai_ff_routing_row_tab`，纳入 `TESTIMONY_ANON`（7 #Q57）、排序列为 `projected_at`；`match_step` / `bind_source` 的 `P8` 改为 `AI_INFERRED`，`bind_source` 的存量 `MANUAL_ASSIGN` 并入 `MANUAL_CHEAT_SHEET`（两列注释直接改在 V034） | **先于 Python 发版**（新代码要读 `projected_at`），可重跑；执行过旧版本文件的环境重跑一遍 |
 | Python | `sql/migrations/business/V036__sprint123_fireflies_routing_row_drop_category.sql` | P7 删 `category`、`source_timestamp` 两列（7 #Q77） | **Python 发版之后**（旧代码还会写这两列），可重跑 |
 | Python | `sql/migrations/business/V037__sprint123_fireflies_meeting_state_unknown_by_admin.sql` | P1 加 `unknown_by_admin` 列（7 #Q89；存量不补标）；P3 `bind_source` 列注释补新取值 `NAME_EXACT`（7 #Q99；不改表结构，列无 CHECK）；P7 加 `idx_ai_ff_routing_row_company`、删 `idx_ai_ff_routing_row_tab`（见 P7 索引）。原 V038 已并入本文件 | **Python 发版之前**（新代码读写 `unknown_by_admin`；旧代码不受影响），其余几段任意时间均可；可重跑，执行过旧版 V037 / V038 的环境重跑一遍 |
-| Python | `sql/migrations/business/V039__sprint125_fireflies_meeting_auto_retry.sql` | P1 加 `auto_retry_count`、`auto_retry_at` 与 `idx_ai_ff_meeting_state_auto_retry`（7 #Q108）。V038 编号跳过（见上一行） | **先于 Python 发版**，可重跑 |
-| Python | `sql/migrations/business/V040__sprint125_fireflies_auto_retry_backfill.sql` | 已有的、失败后没人动过的模型调用报错失败会议补 `auto_retry_at`，交自动重跑（7 #Q108 ⑥） | **Python 发版之后**（旧代码人工操作时不清空 `auto_retry_at`），与 Java 发版谁先都行；可重跑 |
+| Python | `sql/migrations/business/V040__sprint124_fireflies_meeting_auto_retry.sql` | P1 加 `auto_retry_count`、`auto_retry_at` 与 `idx_ai_ff_meeting_state_auto_retry`（7 #Q108）。V038 编号跳过（见上一行），V039 已被 sprint124 的 Agent Traces 时间索引占用 | **先于 Python 发版**，可重跑 |
+| Python | `sql/migrations/business/V041__sprint124_fireflies_auto_retry_backfill.sql` | 已有的、失败后没人动过的模型调用报错失败会议补 `auto_retry_at`，交自动重跑（7 #Q108 ⑥） | **Python 发版之后**（旧代码人工操作时不清空 `auto_retry_at`），与 Java 发版谁先都行；可重跑 |
 
 两端迁移文件之间互不依赖，但两端发版都依赖对方的迁移：Java 的 Raw Data 列表（API-15 读 P1 `identification_result`）、标签删除校验（API-12 / 14 读 P5）与专家确认保存（API-08 读 P2）直读 Python 表，V034 没执行时直接报错；Python 直读 J1~J6。不另做数据库授权（7 #Q36）。DDL 见 [code-examples.md](./code-examples.md)。
 

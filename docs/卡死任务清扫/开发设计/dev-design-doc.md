@@ -264,12 +264,12 @@ scheduler-queue ──► Java ScheduleProcessor.processMessage  case StuckTaskS
 - 之后同首轮：识别 → 不可提取置 `DONE`，可提取自动提取（`AUTO`）。再因 `LLM_ERROR` 失败即按次数排下一次；被打断由 SQS 重投接手，仍跑不完由 F1 收尾（`_reset_state` 已清空，不再排）。
 - 留痕：`IDENTIFY` 审计 `after_value` 加 `autoRetry`（第几次自动重跑，非自动重跑不写），`triggered_by` 为空；链路属性 `trigger = AUTO_RETRY`。
 
-**已有的失败会议**（周五那批）：迁移 V040（第 6 节）给最近 30 天内、失败后没人动过的会议补 `auto_retry_at = now()`，交新机制去跑；条件同 Fireflies 7 #Q108 ⑥，SQL 见 code-examples 第 2.4 节。
+**已有的失败会议**（周五那批）：迁移 V041（第 6 节）给最近 30 天内、失败后没人动过的会议补 `auto_retry_at = now()`，交新机制去跑；条件同 Fireflies 7 #Q108 ⑥，SQL 见 code-examples 第 2.4 节。
 
 **页面**：不显示「已安排自动重跑」，接口不加字段（用户决定 2026-12-15）。
 
-**上线顺序**：V039 → Python 发版 → Java 发版；V040 在 Python 发版之后执行，与 Java 发版谁先都行。
-- V040 必须在 Python 发版之后：旧代码不会在人工操作时清空 `auto_retry_at`，提前补上的会议这期间被人处理过，仍会被自动重跑、冲掉人工处理。
+**上线顺序**：V040 → Python 发版 → Java 发版；V041 在 Python 发版之后执行，与 Java 发版谁先都行。
+- V041 必须在 Python 发版之后：旧代码不会在人工操作时清空 `auto_retry_at`，提前补上的会议这期间被人处理过，仍会被自动重跑、冲掉人工处理。
 - Java 先于 Python 发版时，旧 Python 不认 `AUTO_RETRY`、解析失败删消息；`auto_retry_at` 不变，每轮重投直到 Python 发版，不坏数据但刷 ERROR。
 
 ## 5. AI 财务提取
@@ -334,12 +334,12 @@ Python 部分索引，每个对应一类扫描：
 
 F5、F6(一) 用已有的 `idx_ai_ff_routing_row_projection`，反查中间表用已有的 `idx_ai_ff_routing_row_file`；E1 用任务表已有的部分索引。P8 审计新增事件类型 `SWEEP`：`event_type` 是 VARCHAR(32)，只改枚举与列注释，不需要 DDL。DDL 见 code-examples 第 2 节。
 
-**F8（2026-12-15 加）**：sprint122 已发版，另开两份 Python 迁移。V038 跳过：这个编号曾用于后来并入 V037 的旧文件，有的环境执行过。
+**F8（2026-12-15 加）**：sprint122 已发版，另开两份 Python 迁移，随 sprint124 发版。V038 跳过：这个编号曾用于后来并入 V037 的旧文件，有的环境执行过；V039 已被 sprint124 的 Agent Traces 时间索引占用。
 
 | 文件 | 变更 | 执行时机 |
 |---|---|---|
-| `sql/migrations/business/V039__sprint125_fireflies_meeting_auto_retry.sql` | P1 加 `auto_retry_count SMALLINT NOT NULL DEFAULT 0`、`auto_retry_at TIMESTAMPTZ NULL` 与部分索引 `idx_ai_ff_meeting_state_auto_retry (auto_retry_at) WHERE auto_retry_at IS NOT NULL`，ORM 同步声明 | 先于 Python 发版，可重跑 |
-| `sql/migrations/business/V040__sprint125_fireflies_auto_retry_backfill.sql` | 已有的失败会议补 `auto_retry_at`（第 4.9 节） | Python 发版之后，可重跑（只补 `auto_retry_count = 0` 且 `auto_retry_at` 为空的） |
+| `sql/migrations/business/V040__sprint124_fireflies_meeting_auto_retry.sql` | P1 加 `auto_retry_count SMALLINT NOT NULL DEFAULT 0`、`auto_retry_at TIMESTAMPTZ NULL` 与部分索引 `idx_ai_ff_meeting_state_auto_retry (auto_retry_at) WHERE auto_retry_at IS NOT NULL`，ORM 同步声明 | 先于 Python 发版，可重跑 |
+| `sql/migrations/business/V041__sprint124_fireflies_auto_retry_backfill.sql` | 已有的失败会议补 `auto_retry_at`（第 4.9 节） | Python 发版之后，可重跑（只补 `auto_retry_count = 0` 且 `auto_retry_at` 为空的） |
 
 Java 不建表、不改表：读 P1 用原生 SQL。DDL 与补数 SQL 见 code-examples 第 2.3、2.4 节。
 
@@ -387,7 +387,7 @@ Java 不建表、不改表：读 P1 用原生 SQL。DDL 与补数 SQL 见 code-e
   - 识别结果 DTO 带出「卡住会议的失败是不是模型调用报错」。
   - `extraction_service`：`_void` / `_persist_void` 排下一次，只在 `AUTO`、调用报错时。
   - `meeting_state_repository`：`touch`、`touch_if_unchanged` 清 `auto_retry_at`。
-  - ORM 加两列；迁移 V039、V040。
+  - ORM 加两列；迁移 V040、V041。
 - 单测：
   - 识别、提取因 `LLM_ERROR` 失败时按次数排上（含满 3 次不排）；`INVALID_OUTPUT`、Start Extraction、F1 / F3 作废、GS → 创始人的 P8 失败不排。
   - 认领：到期的认领并加 1；未到期、已置空的当重复消息删掉。

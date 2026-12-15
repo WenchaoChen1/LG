@@ -205,7 +205,7 @@ CREATE INDEX IF NOT EXISTS idx_ai_file_registry_fireflies_created
     WHERE NOT deleted AND business_type IN ('FIREFLIES', 'FIREFLIES_TESTIMONY', 'FIREFLIES_CROSS_COMPANY');
 ```
 
-### 2.3 Python `sql/migrations/business/V039__sprint125_fireflies_meeting_auto_retry.sql`（F8）
+### 2.3 Python `sql/migrations/business/V040__sprint124_fireflies_meeting_auto_retry.sql`（F8）
 
 先于 Python 发版，可重跑。
 
@@ -221,7 +221,7 @@ CREATE INDEX IF NOT EXISTS idx_ai_ff_meeting_state_auto_retry
     ON ai_ff_meeting_state (auto_retry_at) WHERE auto_retry_at IS NOT NULL;
 ```
 
-### 2.4 Python `sql/migrations/business/V040__sprint125_fireflies_auto_retry_backfill.sql`（F8）
+### 2.4 Python `sql/migrations/business/V041__sprint124_fireflies_auto_retry_backfill.sql`（F8）
 
 Python 发版之后执行（旧代码不会在人工操作时清空 `auto_retry_at`），可重跑。执行前先把 `UPDATE … SET` 换成 `SELECT s.meeting_id, s.title, last.event_type, last.created_at` 核对场数。
 
