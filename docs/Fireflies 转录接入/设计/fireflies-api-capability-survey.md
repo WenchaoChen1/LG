@@ -45,18 +45,20 @@
 
 ### 限流（官方文档）
 
-| 套餐 | 限额 | 价格（USD / 席位 / 月） |
-|---|---|---|
-| Free | 50 次/天 | $0 |
-| Pro | 500 次/天 | 年付 $10；月付 $18 |
-| Business | 60 次/分钟 | 年付 $19；月付 $29 |
-| Enterprise | 60 次/分钟 | 年付 $39 起（仅年付，50 席以上走销售报价） |
+| 套餐 | 每分钟 | 每天 | 价格（USD / 席位 / 月） |
+|---|---|---|---|
+| Free | 30 次 | 500 次 | $0 |
+| Pro | 60 次 | 5,000 次 | 年付 $10；月付 $18 |
+| Business | 每个付费席位 60 次，全团队合计，最多 1,200 次 | 不限 | 年付 $19；月付 $29 |
+| Enterprise | 每个付费席位 60 次，全团队合计，最多 2,400 次 | 不限 | 年付 $39 起（仅年付，50 席以上走销售报价） |
+
+限额 2026-12-15 按官方文档更新（[Limits](https://docs.fireflies.ai/fundamentals/limits)）。原先是 Free 50 次/天、Pro 500 次/天，官方更新日志 2.28.0 上调到现值并加了每分钟上限（[Change log](https://docs.fireflies.ai/additional-info/change-log)；日志不标日期，只能推断在 2026 年 7 月之后）。另外：新接 API 的用户头 14 天按 Pro 限额；每日额度在 UTC 零点重置；被限流（429）时按响应头 `Retry-After` 等待，等待期间再发的请求同样计数。价格未随之核对。
 
 ⚠️ `transcripts` 查询的 `limit` **上限为 50**，超过需用 `skip` 分页。会议量大的租户必须分页。
 
 ✅ **GraphQL 不需要「列表 + 逐场详情」两段式**：`transcripts` 与 `transcript` 同为 `Transcript` 类型，`sentences`、`summary` 可直接写进列表查询——实测一次 `transcripts(limit:50)` 即返回 43 场会议、19,261 条句子及全部摘要。故按日期增量拉取时，**每 50 场仅消耗 1 次配额**。（MCP 通道则必须逐场取正文，见 3.0。）
 
-✅ **口径冲突已实测澄清（2026-09-18）**：官方 API 文档为 Free 列了 50 次/天配额，而 fireflies.ai/pricing 把「API access」写在 Business 档下，二者看似矛盾。实测结论是**前者为准，但有前提**：
+✅ **口径冲突已实测澄清（2026-09-18）**：当时官方 API 文档为 Free 列了 50 次/天配额（现已调为 500 次/天，见上表），而 fireflies.ai/pricing 把「API access」写在 Business 档下，二者看似矛盾。实测结论是**前者为准，但有前提**：
 
 - **API 本身对 Free 开放**——本次调研所用 key 即 Free 账号，`transcripts` / `transcript` / `user` 全部正常返回，43 场会议、正文、摘要一个不缺。
 - **个别字段按套餐收费**：请求 `audio_url` / `video_url` 时返回 `paid_required`（HTTP 403，`extensions.metadata.tier = "pro_or_higher"`），即**音视频链接需 Pro 及以上**。本方案不消费音视频，不受影响。
@@ -99,7 +101,7 @@ Fireflies 对外有**两条通道**，认证方式和数据形态都不同，凭
    | MCP —— 列表自带的 `short_summary`／`keywords`／`action_items` 够用 | 1 + 50 = **51** |
    | MCP —— 还需要 `overview`／`notes`／`gist` 等完整摘要 | 1 + 100 = **101** |
 
-   两条通道**共用同一套配额**（§2），因此 **Free 套餐（50 次/天）下走 MCP 一天拉不完 50 场会，而 GraphQL 一次调用即可**。
+   两条通道**共用同一套配额**（§2），因此按当时 Free 套餐 50 次/天的配额，**走 MCP 一天拉不完 50 场会，而 GraphQL 一次调用即可**（现 Free 为 500 次/天，差距依旧是 50～100 倍）。
 
    `fireflies_fetch` 能一次返回「transcript + summary + analytics + metadata」，可把 MCP 降到 1 + N，但官方标注为实验特性：“may not be available to all users. They are being progressively rolled out and may require feature flag enablement.”——**不能作为方案基础**。
 
