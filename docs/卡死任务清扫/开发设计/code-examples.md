@@ -107,6 +107,40 @@ WHERE id = :id
   AND redispatched_at IS NULL;
 ```
 
+### 1.2.1 Fireflies F8 自动重跑（开发设计 4.9）
+
+```sql
+-- Java 扫描（前置同 F2：fireflies-meeting-queue 可见 + 在途为 0，否则本轮跳过）。只读 Python 表，不认领
+SELECT s.meeting_id, s.organization_id, s.auto_retry_count, s.auto_retry_at
+FROM ai_ff_meeting_state s
+WHERE s.auto_retry_at <= now()
+  AND s.processing_stage = 'DONE'
+  AND EXISTS (SELECT 1 FROM organization o WHERE o.id = s.organization_id)
+ORDER BY s.auto_retry_at
+LIMIT 10;
+
+-- Python 认领（_claim_meeting 收到 AUTO_RETRY 且本行已 DONE）：锁行后条件更新，其余列由 _reset_state 回到初值、
+-- 同一事务 _delete_outputs；0 行 = 已被别的消息认领 / 被人动过 / 名册变更重跑过，当重复消息删掉
+UPDATE ai_ff_meeting_state
+SET auto_retry_count = auto_retry_count + 1,
+    auto_retry_at = NULL,
+    processing_stage = 'IDENTIFYING',
+    processing_started_at = :new_started_at,
+    updated_by = '1'
+WHERE meeting_id = :meeting_id
+  AND processing_stage = 'DONE'
+  AND auto_retry_at IS NOT NULL
+  AND auto_retry_at <= now();
+
+-- 失败收尾、置 DONE 的事务里排下一次（间隔是 Python 常量，按 auto_retry_count 取；已满 3 次不排）
+-- auto_retry_at = now() + (1 小时 | 4 小时 | 24 小时)[auto_retry_count]
+
+-- 人工写入经 touch / touch_if_unchanged 碰本行时顺带置空（乐观锁那条 UPDATE 多设一列）
+UPDATE ai_ff_meeting_state
+SET updated_by = :user_id, auto_retry_at = NULL
+WHERE meeting_id = :meeting_id AND updated_at = :expected_updated_at;
+```
+
 ### 1.3 AI 财务提取
 
 ```sql
@@ -171,6 +205,56 @@ CREATE INDEX IF NOT EXISTS idx_ai_file_registry_fireflies_created
     WHERE NOT deleted AND business_type IN ('FIREFLIES', 'FIREFLIES_TESTIMONY', 'FIREFLIES_CROSS_COMPANY');
 ```
 
+### 2.3 Python `sql/migrations/business/V039__sprint125_fireflies_meeting_auto_retry.sql`（F8）
+
+先于 Python 发版，可重跑。
+
+```sql
+ALTER TABLE ai_ff_meeting_state ADD COLUMN IF NOT EXISTS auto_retry_count SMALLINT NOT NULL DEFAULT 0;
+ALTER TABLE ai_ff_meeting_state ADD COLUMN IF NOT EXISTS auto_retry_at TIMESTAMPTZ;
+COMMENT ON COLUMN ai_ff_meeting_state.auto_retry_count IS
+  'Automatic reruns started after a model call error (at most 3); reset to 0 by a Cheat Sheet change rerun';
+COMMENT ON COLUMN ai_ff_meeting_state.auto_retry_at IS
+  'When the stuck-task sweep re-sends this meeting for an automatic rerun; NULL = none scheduled. '
+  'Cleared when the rerun is claimed, when the row is reset, and by any write that touches this row';
+CREATE INDEX IF NOT EXISTS idx_ai_ff_meeting_state_auto_retry
+    ON ai_ff_meeting_state (auto_retry_at) WHERE auto_retry_at IS NOT NULL;
+```
+
+### 2.4 Python `sql/migrations/business/V040__sprint125_fireflies_auto_retry_backfill.sql`（F8）
+
+Python 发版之后执行（旧代码不会在人工操作时清空 `auto_retry_at`），可重跑。执行前先把 `UPDATE … SET` 换成 `SELECT s.meeting_id, s.title, last.event_type, last.created_at` 核对场数。
+
+```sql
+-- 已有的失败会议补 auto_retry_at：最近一条审计就是模型调用报错的识别失败或自动提取作废
+-- （之后没有任何审计 = 没人动过），在最近 30 天内；会议仍是 DONE、还没排过
+UPDATE ai_ff_meeting_state s
+SET auto_retry_at = now(), updated_by = '1'
+FROM (
+  SELECT DISTINCT ON (a.meeting_id) a.meeting_id, a.event_type, a.after_value, a.created_at
+  FROM ai_ff_audit_log a
+  WHERE a.meeting_id IS NOT NULL
+  ORDER BY a.meeting_id, a.created_at DESC
+) last
+WHERE last.meeting_id = s.meeting_id
+  AND last.created_at >= now() - interval '30 days'
+  AND (
+        -- 识别失败卡住会议（阻断原因含识别结论；#Q101 落地后 GS → 创始人的 P8 失败不进阻断原因），失败的调用里有 LLM_ERROR
+        (last.event_type = 'IDENTIFY'
+         AND last.after_value->>'identification_result' IN ('QUALITY_CHECK_FAILED', 'ATTENDEE_INFERENCE_FAILED')
+         AND (last.after_value->'blocked_reasons') ? (last.after_value->>'identification_result')
+         AND (last.after_value->'calls')::text LIKE '%"LLM_ERROR"%')
+        -- 自动提取作废，原因是某个提示词或摘要压缩因 LLM_ERROR 最终失败
+     OR (last.event_type = 'EXTRACT'
+         AND last.after_value->>'trigger' = 'AUTO'
+         AND last.after_value->>'outcome' = 'VOIDED'
+         AND last.after_value->>'voidReason' LIKE '%(LLM_ERROR)')
+      )
+  AND s.processing_stage = 'DONE'
+  AND s.auto_retry_count = 0
+  AND s.auto_retry_at IS NULL;
+```
+
 ## 3. 消息与手动触发
 
 ```jsonc
@@ -186,4 +270,17 @@ aws sqs send-message --queue-url <lg-non-prod-test-scheduler-queue 的 URL> \
 # 只测 Python（本地用自己的 SQS_NAME_PREFIX）
 aws sqs send-message --queue-url <前缀>stuck-task-sweep-queue 的 URL \
   --message-body '{"messageType":"StuckTaskSweep"}'
+```
+
+F8 自动重跑投的是普通会议消息（另带 Java 消息基类字段），只是 `trigger` 不同、没有 `triggeredBy`：
+
+```jsonc
+// Java → Python，<前缀>fireflies-meeting-queue
+{"type": "FIREFLIES_MEETING", "version": 1, "organizationId": "…", "meetingId": "…", "trigger": "AUTO_RETRY"}
+```
+
+```sql
+-- 测试时让某场失败会议下一轮就被投递（只对排过、没满 3 次的会议有意义）
+UPDATE ai_ff_meeting_state SET auto_retry_at = now()
+WHERE meeting_id = :meeting_id AND processing_stage = 'DONE' AND auto_retry_count < 3;
 ```

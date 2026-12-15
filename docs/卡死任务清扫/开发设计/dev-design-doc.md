@@ -1,14 +1,16 @@
 # 卡死任务定时清扫 — 开发设计
 
-> 关联文档: [Fireflies 开发设计](../../Fireflies%20转录接入/开发设计/dev-design-doc.md)（P1「卡死兜底」、7 #Q12 #Q13 #Q30）· [智能解析系统架构](../../智能解析/调研/system-architecture.md) · [代码示例（SQL / DDL / 消息）](./code-examples.md)
+> 关联文档: [Fireflies 开发设计](../../Fireflies%20转录接入/开发设计/dev-design-doc.md)（P1「卡死兜底」、7 #Q12 #Q13 #Q30 #Q108）· [智能解析系统架构](../../智能解析/调研/system-architecture.md) · [代码示例（SQL / DDL / 消息）](./code-examples.md)
 >
-> **本文范围**：定时扫出卡死的 Fireflies 会议处理与 AI 财务提取任务并收尾。与 Fireflies 一起上线（Fireflies 7 #Q12）。第 7 节各项已于 2026-10-30 拍板。
+> **本文范围**：定时扫出卡死的 Fireflies 会议处理与 AI 财务提取任务并收尾。与 Fireflies 一起上线（Fireflies 7 #Q12）。第 7 节 #1~#7 已于 2026-10-30 拍板。
+>
+> **2026-12-15 加**：Fireflies 会议因模型调用报错失败收尾的，到期由同一条链路重新投递、自动重跑（F8，第 4.9 节，第 7 节 #8）。
 
 ## 1. 范围
 
 ### 1.1 清扫接手的情况
 
-被打断（进程被杀、发版 30 秒关停、OOM、未接住的异常）后没有任何代码会再推它一把，是这里所有情况的共同点；清扫只做收尾，**不调大模型**。
+被打断（进程被杀、发版 30 秒关停、OOM、未接住的异常）后没有任何代码会再推它一把，是这里所有情况的共同点；清扫只做收尾，**不调大模型**。F8 例外：它不是卡死而是正常失败收尾，清扫不收尾，只把到期的会议重新投给会议队列，由会议消费者照常重跑。
 
 | 编号 | 业务 | 卡在哪 | 怎么进来 | 现在的结局 | 清扫动作 |
 |---|---|---|---|---|---|
@@ -19,6 +21,7 @@
 | F5 | Fireflies | P7 `projection_status = PENDING`；已授权、未删、重试用尽停在 `FAILED`（上线 / 改内容失败，用户决定 2026-11-03；会议转回 Pending 后没撤下来的也是，Fireflies 7 #Q88） | 进程内的退避重试随进程消失；正文卡住时摘要行也一直 `PENDING` | API-23 跳过 `PENDING`，已授权内容一直不上线 / 应下线的一直在线 | 认领后按行当前状态重推（Fireflies 7 #Q30） |
 | F6 | Fireflies | 应下线却没下成的 RAG 条目 | （一）已删 / 未授权、下线重试用尽停在 `FAILED`；（二）改正文后撤旧条目重试用尽；（三）写了条目与登记行、回写 `file_id` 前被杀 | 已删、未授权内容继续被召回 | （一）按行下线；（二）（三）按 `file_id` 删条目、软删登记行 |
 | F7 | Fireflies | 先提交、后推送的写操作（**新发现**） | API-22 Start Extraction 软删、API-23 改 Unknown / 取消授权 / 上线、API-24 改内容：事务里没置 `PENDING`，提交后、推送前被杀 | 行停在 `ONLINE`（已删 / 未授权 / 内容已改）或 `NONE`（应上线），F5、F6 都捞不到 | 在 Fireflies 这几个事务里补 `mark_pending`，归入 F5（第 4.7 节） |
+| F8 | Fireflies | 系统发起的运行（首轮、名册变更重跑）因模型调用报错（`failure = LLM_ERROR`）失败收尾：识别卡在待识别，或自动提取作废 | OpenRouter 额度或 key 每日上限用完、限流、超时、服务故障（2026-12-11 UAT 一次 91 场，403 `Key limit exceeded (daily limit)`） | 停在 Pending（待识别），没有任何代码再捡起；只能逐场人工处理，或改库重跑、容易改错数据 | 到期后 Java 重新投递，会议消费者从识别第一步重跑；最多 3 次，人工动过即退出（第 4.9 节） |
 | E1 | AI 财务提取 | 任务 `PROCESSING` | 进程被杀；恢复本身失败（`_recover_claimed_task` 写库失败只记日志） | 永久 `PROCESSING`；重投被 `_check_task_status` 判在途后删消息；前端每 5 秒轮询、无上限 | 未处理完的文件置 `FILE_FAILED`，任务一律置 `FAILED`；不重投 |
 | E2 | AI 财务提取 | 任务 `UPLOAD_COMPLETE` | Java 发 SQS 失败（只记日志）、提交与发送之间崩溃、消息解析失败、消费者没起、领取前抛异常 3 次 | 永久 `UPLOAD_COMPLETE`，增量上传被拒 | **不扫**（第 1.2 节） |
 
@@ -53,7 +56,8 @@ EventBridge  StuckTaskSweep  cron(7/14 * * * ? *)
    ▼
 scheduler-queue ──► Java ScheduleProcessor.processMessage  case StuckTaskSweep
                       1. ffSyncService.redispatchLostMeetings()      ← F2（Java 表 + 发 fireflies-meeting-queue）
-                      2. sqsService.send(stuck-task-sweep-queue, StuckTaskSweep 消息)
+                      2. ffSyncService.redispatchAutoRetryMeetings() ← F8（读 Python P1 + 发 fireflies-meeting-queue）
+                      3. sqsService.send(stuck-task-sweep-queue, StuckTaskSweep 消息)
                                      │
                                      ▼
                     Python consumer/sweep/（在途上限 1，复用心跳）
@@ -85,6 +89,7 @@ scheduler-queue ──► Java ScheduleProcessor.processMessage  case StuckTaskS
 | F4 | `UPDATE … WHERE testimony_backfill_status = 'RUNNING' AND updated_at = <扫到的值>` |
 | F5 | 认领 `UPDATE … SET updated_by = '1' WHERE projection_status IN ('PENDING', 'FAILED') AND updated_at = <扫到的值>`（触发器刷新 `updated_at`） |
 | F6 | 下线 / 删条目本身幂等 |
+| F8 | Java 只读不认领；Python 会议消费者认领时锁 P1 行，核对 `processing_stage = 'DONE'` 且 `auto_retry_at` 非空、不晚于当前时间，同一事务置空 `auto_retry_at`。重复投递的消息看到空值即当重复消息删掉 |
 | E1 | 锁任务行 `FOR UPDATE`，核对 `status = PROCESSING` 与 `updated_at` 仍是扫到的值（进程还活着时心跳会刷新它，核对不上即跳过） |
 
 ### 2.5 手动触发、本地与发版
@@ -108,6 +113,7 @@ scheduler-queue ──► Java ScheduleProcessor.processMessage  case StuckTaskS
 | F5、F6(一) | P7 `updated_at` | 一次推送几分钟（向量化） | 60 分钟 |
 | F6(二)(三) | 登记行 `created_at` | 上线写登记行到回写 `file_id` 之间几分钟 | 60 分钟 |
 | E1 | 任务 `updated_at`（心跳每 120 秒刷新，第 5.3 节） | 与任务大小无关 | 15 分钟 |
+| F8 | P1 `auto_retry_at`（失败收尾时写好的到期时间） | — | 不是卡死时限：第 1、2、3 次分别在失败后 1 小时、4 小时、24 小时到期；**且** `fireflies-meeting-queue` 可见 + 在途消息数为 0（同 F2） |
 
 单次提示词最坏 ≈ 20 分钟（4 次尝试 × 300 秒 + 退避）。时限判错的后果都是「白跑一次」而不是数据错：老进程落库前都会核对凭证、核对不上即丢弃（E1 的核对在第 5.2 节补上）。
 
@@ -211,6 +217,60 @@ scheduler-queue ──► Java ScheduleProcessor.processMessage  case StuckTaskS
 | F4 证词补抽卡在 RUNNING | `testimony_backfill_status` 置为 `FAILED` | — |
 | F5 投影卡在 PENDING | `projection_status` 置为 `FAILED`，管理员在会议页点 Confirm & Apply 即按行当前状态重推（API-23 会重推 `NONE` / `FAILED` 的已授权行，Fireflies 开发设计 7 #Q30） | — |
 | F6 应下线却没下成 | 没有页面入口，按条目下线：删 RAG 条目与切片、软删登记行；第（一）种再把中间表行的 `file_id` 置空、`projection_status` 置为 `NONE` | — |
+| F8 自动重跑 | 不用处理：清扫停着时到期的会议一直等着，恢复后第一轮接着投 | — |
+
+### 4.9 F8 模型调用报错失败的会议自动重跑（第 7 节 #8，Fireflies 7 #Q108）
+
+**起因**：2026-12-11 UAT 的 OpenRouter key 当天额度用完（403 `Key limit exceeded (daily limit)`，此前另有 402），91 场会议识别失败或提取作废，停在 Pending（待识别）。没有任何机制再捡起它们，只能逐场人工处理，或按 4.8 改库重跑，改库容易改错数据；额度用光以后还会再发生。
+
+**范围**（用户决定 2026-12-15）：
+- **纳入**：系统发起的运行——首轮（`trigger` 为 `DAILY` / `SYNC_NOW` / `AUTO_RETRY`）与名册变更重跑——因模型调用报错失败收尾的会议：
+  - 识别：P1 或 P8 最终失败把会议卡在待识别（阻断原因含识别结论 `QUALITY_CHECK_FAILED` / `ATTENDEE_INFERENCE_FAILED`），且失败的调用里有 `failure = LLM_ERROR`。只看阻断原因：Fireflies 7 #Q101 落地后，GS → 创始人会议的 P8 失败不进阻断原因，自然不在内；
+  - 自动提取（`extraction_trigger = AUTO`）作废，且作废原因是 P2~P6 或摘要压缩最终失败、`failure = LLM_ERROR`。
+- **所有 `LLM_ERROR` 都算**，不细分错误码（402 / 403 / 429 / 5xx / 连接 / 超时 / 上下文超长）：失败的调用不计费，又有 3 次上限。
+- **不含**：
+  - `INVALID_OUTPUT`：模型调得通但输出不合法，重跑多半一样；
+  - F1 清扫收尾：没调模型，按 F1 原口径交管理员；
+  - 管理员 Start Extraction 的失败：人在页面上，可以再点；
+  - 自动路由的提取（`AUTO_ROUTE`，现屏蔽中）：失败时会议已采纳公司，从头重跑会冲掉；
+  - 证词补抽：页面有 Retry；
+  - 摘要压缩后仍超长等不是调用报错的作废。
+
+**次数与间隔**：最多 3 次，分别在失败后 1 小时、4 小时、24 小时；第 3 次一定跨过 key 的每日重置（00:00 UTC）。用尽后与现在一样留在 Pending 交人处理。间隔与次数写死为常量（同第 3 节）。
+
+**记账**（P1 两列，第 6 节）：
+- `auto_retry_count`：已开始的自动重跑次数，自动重跑认领时加 1。名册变更重跑认领时清零（它重置整场、不保留人工编辑，算一次新的系统运行）；首轮接手重跑（SQS 重投）不动。
+- `auto_retry_at`：下次自动重跑的时间，空 = 不重跑。
+  - **写**：在失败收尾、置 `DONE` 的同一事务里，按 `auto_retry_count` 取第 n+1 个间隔；已满 3 次不写。识别失败在 `meeting_pipeline_service._finish_without_extraction`，提取作废在 `extraction_service._persist_void`（调用方传入「是否模型调用报错」，F1 / F3 复用它作废时不写）。
+  - **清**：自动重跑认领时；`_reset_state`（接手重跑、名册变更重跑回到初值时）；以及下面的人工操作。
+
+**人工动过即退出**：`meeting_state_repository.touch` / `touch_if_unchanged` 顺手置空 `auto_retry_at`。凡改本场可提交内容的写入都经这两个函数碰本行（乐观锁，Fireflies P1「防过期提交」）：
+- 参会人指给平台用户、对到名册、按名册刷新；
+- Start Extraction；
+- Confirm & Apply（含改回 Unknown）、矩阵行内 Save。
+
+只看详情页、只改了页头没点 Start Extraction（页头随 Start Extraction 才提交）都不算。自动重跑开始后，这样的页面再提交会提示过期。
+
+**投递（Java）**：`ScheduleProcessor` 的 `StuckTaskSweep` 在 F2 之后调 `FfSyncService.redispatchAutoRetryMeetings()`：
+1. `fireflies-meeting-queue` 可见 + 在途消息数不为 0（或取不到）→ 本轮跳过。积压中的消息还没轮到；F2 本轮刚补投过的也会让它跳过，下一轮再投。
+2. 原生 SQL 读 P1（同 `findLostDispatches` 跨端只读 Python 表）：`auto_retry_at <= now() AND processing_stage = 'DONE'`，组织未删，按 `auto_retry_at` 升序取前 10 场（常量）。每小时 4 轮，最多约 40 场，不会一下把额度打满。
+3. 逐场发 `FIREFLIES_MEETING`，`trigger = AUTO_RETRY`，不带 `triggeredBy`；不改 J2 `dispatched_at`。Java 不写 Python 表、不认领，重复投递交给 Python 认领去重；发送失败记 ERROR，`auto_retry_at` 没变，下一轮再扫到。
+
+额度仍没恢复时，每轮最多这 10 场再失败一次（失败调用不计费），各自顺延到下一个间隔；不另做熔断。
+
+**重跑（Python）**：会议消费者收到 `AUTO_RETRY`，`_claim_meeting` 新增一种情况（其余不变）：
+- 本行已 `DONE`：锁行核对 `auto_retry_at` 非空且不晚于当前时间。核对不上（已被别的消息认领、被人动过、名册变更重跑过）当重复消息删掉。
+- 认领（一个事务）：`auto_retry_count + 1`、`auto_retry_at` 置空、写新的 `processing_started_at`，其余同首轮接手：`_reset_state` 回到初值、`_delete_outputs` 物理删除本场产出。`meeting_status` 不清，仍是 Pending、留在列表里，详情页显示提取中、写操作被拒（同 Fireflies 7 #Q92）。不调下线：排上自动重跑的会议都是失败收尾的，没有在线条目。
+- 之后同首轮：识别 → 不可提取置 `DONE`，可提取自动提取（`AUTO`）。再因 `LLM_ERROR` 失败即按次数排下一次；被打断由 SQS 重投接手，仍跑不完由 F1 收尾（`_reset_state` 已清空，不再排）。
+- 留痕：`IDENTIFY` 审计 `after_value` 加 `autoRetry`（第几次自动重跑，非自动重跑不写），`triggered_by` 为空；链路属性 `trigger = AUTO_RETRY`。
+
+**已有的失败会议**（周五那批）：迁移 V040（第 6 节）给最近 30 天内、失败后没人动过的会议补 `auto_retry_at = now()`，交新机制去跑；条件同 Fireflies 7 #Q108 ⑥，SQL 见 code-examples 第 2.4 节。
+
+**页面**：不显示「已安排自动重跑」，接口不加字段（用户决定 2026-12-15）。
+
+**上线顺序**：V039 → Python 发版 → Java 发版；V040 在 Python 发版之后执行，与 Java 发版谁先都行。
+- V040 必须在 Python 发版之后：旧代码不会在人工操作时清空 `auto_retry_at`，提前补上的会议这期间被人处理过，仍会被自动重跑、冲掉人工处理。
+- Java 先于 Python 发版时，旧 Python 不认 `AUTO_RETRY`、解析失败删消息；`auto_retry_at` 不变，每轮重投直到 Python 发版，不坏数据但刷 ERROR。
 
 ## 5. AI 财务提取
 
@@ -274,6 +334,15 @@ Python 部分索引，每个对应一类扫描：
 
 F5、F6(一) 用已有的 `idx_ai_ff_routing_row_projection`，反查中间表用已有的 `idx_ai_ff_routing_row_file`；E1 用任务表已有的部分索引。P8 审计新增事件类型 `SWEEP`：`event_type` 是 VARCHAR(32)，只改枚举与列注释，不需要 DDL。DDL 见 code-examples 第 2 节。
 
+**F8（2026-12-15 加）**：sprint122 已发版，另开两份 Python 迁移。V038 跳过：这个编号曾用于后来并入 V037 的旧文件，有的环境执行过。
+
+| 文件 | 变更 | 执行时机 |
+|---|---|---|
+| `sql/migrations/business/V039__sprint125_fireflies_meeting_auto_retry.sql` | P1 加 `auto_retry_count SMALLINT NOT NULL DEFAULT 0`、`auto_retry_at TIMESTAMPTZ NULL` 与部分索引 `idx_ai_ff_meeting_state_auto_retry (auto_retry_at) WHERE auto_retry_at IS NOT NULL`，ORM 同步声明 | 先于 Python 发版，可重跑 |
+| `sql/migrations/business/V040__sprint125_fireflies_auto_retry_backfill.sql` | 已有的失败会议补 `auto_retry_at`（第 4.9 节） | Python 发版之后，可重跑（只补 `auto_retry_count = 0` 且 `auto_retry_at` 为空的） |
+
+Java 不建表、不改表：读 P1 用原生 SQL。DDL 与补数 SQL 见 code-examples 第 2.3、2.4 节。
+
 ## 7. 拍板记录
 
 | # | 问题 | 结论 |
@@ -285,6 +354,7 @@ F5、F6(一) 用已有的 `idx_ai_ff_routing_row_projection`，反查中间表�
 | 5 | `UPLOAD_COMPLETE` 卡死是否一起扫 | **已定：不扫**（用户决定 2026-10-30）。扫与不扫对用户没有实际区别，理由见第 1.2 节 |
 | 6 | F7 先提交后推送 | **已定：在 Fireflies API-22/23/24 事务里补 `mark_pending`，归入 F5**（用户决定 2026-10-30，第 4.7 节）。不选清扫增查：「内容改了没重推」从状态列看不出来，补不全 |
 | 7 | 卡死时限 | **已定：按类写死常量（第 3 节），删 `FIREFLIES_STUCK_TIMEOUT_MINUTES`**（用户决定 2026-10-30）。不选环境变量：上线后基本不调，多维护六七个变量 |
+| 8 | 模型调用报错失败的 Fireflies 会议要不要自动重跑 | **已定：自动重跑，即 F8**（用户决定 2026-12-15，第 4.9 节）：① 所有 `LLM_ERROR` 都算，不细分错误码 ② 最多 3 次，失败后 1 / 4 / 24 小时 ③ 页面不提示 ④ 已有的失败会议用迁移补上，交新机制跑。人工动过即退出（用户确认）。投递放 Java 定时清扫：Python 不发 SQS。不选「Python 清扫本轮直接重跑」：一场最坏约 69 分钟，会拖住其他各类。#2 不变：F8 只收模型调用报错，卡死的仍按失败收尾、不重跑 |
 
 ## 8. 改动清单
 
@@ -306,9 +376,30 @@ F5、F6(一) 用已有的 `idx_ai_ff_routing_row_projection`，反查中间表�
 
 **单测**：每类至少一条「扫到 → 处理」、一条「凭证不符 → 跳过」；F7 三个接口在提交后、推送前抛异常时行停在 `PENDING`；E1 的迟到 worker 写回被拒。
 
+**F8 自动重跑（2026-12-15 加，第 4.9 节）**
+- Java：
+  - `FfSyncService.redispatchAutoRetryMeetings()`：队列深度判断复用 F2 的 `getApproximateMessageCount`；扫描写成只读 Python 表的原生 SQL；每轮上限 10 写死在 `FfSyncServiceImpl`。
+  - `ScheduleProcessor` 的 `StuckTaskSweep` 在 F2 之后、发清扫消息之前调它。两步各自捕获异常，一步出错不挡后面。
+  - 会议消息的 `trigger` 取值加 `AUTO_RETRY`。
+- Python：
+  - `consumer/fireflies/messages.py`：`trigger` 收 `AUTO_RETRY`。
+  - `meeting_pipeline_service`：`_claim_meeting` 新增认领；`_finish_without_extraction` 排下一次；`_reset_state` 清 `auto_retry_at`；`_claim_rerun` 清零 `auto_retry_count`。间隔常量放本模块。
+  - 识别结果 DTO 带出「卡住会议的失败是不是模型调用报错」。
+  - `extraction_service`：`_void` / `_persist_void` 排下一次，只在 `AUTO`、调用报错时。
+  - `meeting_state_repository`：`touch`、`touch_if_unchanged` 清 `auto_retry_at`。
+  - ORM 加两列；迁移 V039、V040。
+- 单测：
+  - 识别、提取因 `LLM_ERROR` 失败时按次数排上（含满 3 次不排）；`INVALID_OUTPUT`、Start Extraction、F1 / F3 作废、GS → 创始人的 P8 失败不排。
+  - 认领：到期的认领并加 1；未到期、已置空的当重复消息删掉。
+  - `touch` 两个函数清空；名册变更重跑清零。
+  - Java：队列不空跳过、按上限取、发送失败不中断后面的会议。
+
 ## 9. 可观测与告警
 
 - 每轮结束一条 INFO 汇总日志，各类计数在日志里；只进日志文件，**不写 `ai_trace`**（它只记大模型调用链路，用户决定 2026-11-02）。
 - 逐项留痕：Fireflies P8 审计 `SWEEP`（加上复用函数自带的审计）；AI 提取 state_log `triggered_by = 'scheduler'`。
 - 日志：每处理一项 WARNING（已收尾，不打扰 Sentry）；某一类或某一项处理抛异常 ERROR（进 Sentry）；Java F2 发送失败 ERROR。
+- F8：
+  - Python：排上自动重跑时打 WARNING（会议、第几次、到期时间）；3 次用尽、不再排时打 WARNING；认领开跑时打 INFO。
+  - Java：每轮打一条 INFO（扫到、发出的场数）；队列不空跳过时打 INFO；发送失败打 ERROR。
 - 「这轮到底跑没跑」：Java `schedule_config` 的 `last_execution_time` / `execution_count` 与 `queue_message_log`。整轮漏跑的监控（如 Sentry Crons）本期不做。
