@@ -241,7 +241,7 @@ scheduler-queue ──► Java ScheduleProcessor.processMessage  case StuckTaskS
 **记账**（P1 两列，第 6 节）：
 - `auto_retry_count`：已开始的自动重跑次数，自动重跑认领时加 1。名册变更重跑认领时清零（它重置整场、不保留人工编辑，算一次新的系统运行）；首轮接手重跑（SQS 重投）不动。
 - `auto_retry_at`：下次自动重跑的时间，空 = 不重跑。
-  - **写**：在失败收尾、置 `DONE` 的同一事务里，按 `auto_retry_count` 取第 n+1 个间隔；已满 3 次不写。识别失败在 `meeting_pipeline_service._finish_without_extraction`，提取作废在 `extraction_service._persist_void`（调用方传入「是否模型调用报错」，F1 / F3 复用它作废时不写）。
+  - **写**：在失败收尾、置 `DONE` 的同一事务里，按 `auto_retry_count` 取第 n+1 个间隔；已满 3 次不写。识别失败在 `meeting_pipeline_service._finish_without_extraction`，提取作废在 `extraction_service._persist_void`（调用方传入「是否模型调用报错」，F1 / F3 复用它作废时不写）。间隔与取下次时间放 `fireflies/domain/enums.py`（`AUTO_RETRY_DELAYS`、`next_auto_retry_at`），两处共用：`extraction_service` 不能反过来引用 `meeting_pipeline_service`。
   - **清**：自动重跑认领时；`_reset_state`（接手重跑、名册变更重跑回到初值时）；以及下面的人工操作。
 
 **人工动过即退出**：`meeting_state_repository.touch` / `touch_if_unchanged` 顺手置空 `auto_retry_at`。凡改本场可提交内容的写入都经这两个函数碰本行（乐观锁，Fireflies P1「防过期提交」）：
@@ -264,12 +264,12 @@ scheduler-queue ──► Java ScheduleProcessor.processMessage  case StuckTaskS
 - 之后同首轮：识别 → 不可提取置 `DONE`，可提取自动提取（`AUTO`）。再因 `LLM_ERROR` 失败即按次数排下一次；被打断由 SQS 重投接手，仍跑不完由 F1 收尾（`_reset_state` 已清空，不再排）。
 - 留痕：`IDENTIFY` 审计 `after_value` 加 `autoRetry`（第几次自动重跑，非自动重跑不写），`triggered_by` 为空；链路属性 `trigger = AUTO_RETRY`。
 
-**已有的失败会议**（周五那批）：迁移 V041（第 6 节）给最近 30 天内、失败后没人动过的会议补 `auto_retry_at = now()`，交新机制去跑；条件同 Fireflies 7 #Q108 ⑥，SQL 见 code-examples 第 2.4 节。
+**已有的失败会议**（周五那批）：不出补数迁移（原定 V041，用户决定 2026-12-15 取消）。2026-12-15 已在 UAT 按 4.8 的应急做法人工重跑：只选失败后没人动过的，删状态行、置空 `ff_meeting_meta_info.redispatched_at`，由 F2 当作丢失的会议补投。
 
 **页面**：不显示「已安排自动重跑」，接口不加字段（用户决定 2026-12-15）。
 
-**上线顺序**：V040 → Python 发版 → Java 发版；V041 在 Python 发版之后执行，与 Java 发版谁先都行。
-- V041 必须在 Python 发版之后：旧代码不会在人工操作时清空 `auto_retry_at`，提前补上的会议这期间被人处理过，仍会被自动重跑、冲掉人工处理。
+**上线顺序**：V040 → Python 发版 → Java 发版。
+- V040 必须在 Java 发版之前：清扫每轮都查 `auto_retry_at`，列不存在时这一步每轮记 ERROR（补投丢失会议不受影响）。
 - Java 先于 Python 发版时，旧 Python 不认 `AUTO_RETRY`、解析失败删消息；`auto_retry_at` 不变，每轮重投直到 Python 发版，不坏数据但刷 ERROR。
 
 ## 5. AI 财务提取
@@ -334,14 +334,13 @@ Python 部分索引，每个对应一类扫描：
 
 F5、F6(一) 用已有的 `idx_ai_ff_routing_row_projection`，反查中间表用已有的 `idx_ai_ff_routing_row_file`；E1 用任务表已有的部分索引。P8 审计新增事件类型 `SWEEP`：`event_type` 是 VARCHAR(32)，只改枚举与列注释，不需要 DDL。DDL 见 code-examples 第 2 节。
 
-**F8（2026-12-15 加）**：sprint122 已发版，另开两份 Python 迁移，随 sprint124 发版。V038 跳过：这个编号曾用于后来并入 V037 的旧文件，有的环境执行过；V039 已被 sprint124 的 Agent Traces 时间索引占用。
+**F8（2026-12-15 加）**：sprint122 已发版，另开一份 Python 迁移，随 sprint124 发版（原定的补数迁移 V041 已取消，见第 4.9 节「已有的失败会议」）。V038 跳过：这个编号曾用于后来并入 V037 的旧文件，有的环境执行过；V039 已被 sprint124 的 Agent Traces 时间索引占用。
 
 | 文件 | 变更 | 执行时机 |
 |---|---|---|
 | `sql/migrations/business/V040__sprint124_fireflies_meeting_auto_retry.sql` | P1 加 `auto_retry_count SMALLINT NOT NULL DEFAULT 0`、`auto_retry_at TIMESTAMPTZ NULL` 与部分索引 `idx_ai_ff_meeting_state_auto_retry (auto_retry_at) WHERE auto_retry_at IS NOT NULL`，ORM 同步声明 | 先于 Python 发版，可重跑 |
-| `sql/migrations/business/V041__sprint124_fireflies_auto_retry_backfill.sql` | 已有的失败会议补 `auto_retry_at`（第 4.9 节） | Python 发版之后，可重跑（只补 `auto_retry_count = 0` 且 `auto_retry_at` 为空的） |
 
-Java 不建表、不改表：读 P1 用原生 SQL。DDL 与补数 SQL 见 code-examples 第 2.3、2.4 节。
+Java 不建表、不改表：读 P1 用原生 SQL。DDL 见 code-examples 第 2.3 节。
 
 ## 7. 拍板记录
 
@@ -354,7 +353,7 @@ Java 不建表、不改表：读 P1 用原生 SQL。DDL 与补数 SQL 见 code-e
 | 5 | `UPLOAD_COMPLETE` 卡死是否一起扫 | **已定：不扫**（用户决定 2026-10-30）。扫与不扫对用户没有实际区别，理由见第 1.2 节 |
 | 6 | F7 先提交后推送 | **已定：在 Fireflies API-22/23/24 事务里补 `mark_pending`，归入 F5**（用户决定 2026-10-30，第 4.7 节）。不选清扫增查：「内容改了没重推」从状态列看不出来，补不全 |
 | 7 | 卡死时限 | **已定：按类写死常量（第 3 节），删 `FIREFLIES_STUCK_TIMEOUT_MINUTES`**（用户决定 2026-10-30）。不选环境变量：上线后基本不调，多维护六七个变量 |
-| 8 | 模型调用报错失败的 Fireflies 会议要不要自动重跑 | **已定：自动重跑，即 F8**（用户决定 2026-12-15，第 4.9 节）：① 所有 `LLM_ERROR` 都算，不细分错误码 ② 最多 3 次，失败后 1 / 4 / 24 小时 ③ 页面不提示 ④ 已有的失败会议用迁移补上，交新机制跑。人工动过即退出（用户确认）。投递放 Java 定时清扫：Python 不发 SQS。不选「Python 清扫本轮直接重跑」：一场最坏约 69 分钟，会拖住其他各类。#2 不变：F8 只收模型调用报错，卡死的仍按失败收尾、不重跑 |
+| 8 | 模型调用报错失败的 Fireflies 会议要不要自动重跑 | **已定：自动重跑，即 F8**（用户决定 2026-12-15，第 4.9 节）：① 所有 `LLM_ERROR` 都算，不细分错误码 ② 最多 3 次，失败后 1 / 4 / 24 小时 ③ 页面不提示 ④ 已有的失败会议用迁移补上，交新机制跑（12-15 改为在 UAT 人工重跑，迁移取消，见第 4.9 节）。人工动过即退出（用户确认）。投递放 Java 定时清扫：Python 不发 SQS。不选「Python 清扫本轮直接重跑」：一场最坏约 69 分钟，会拖住其他各类。#2 不变：F8 只收模型调用报错，卡死的仍按失败收尾、不重跑 |
 
 ## 8. 改动清单
 
@@ -383,11 +382,11 @@ Java 不建表、不改表：读 P1 用原生 SQL。DDL 与补数 SQL 见 code-e
   - 会议消息的 `trigger` 取值加 `AUTO_RETRY`。
 - Python：
   - `consumer/fireflies/messages.py`：`trigger` 收 `AUTO_RETRY`。
-  - `meeting_pipeline_service`：`_claim_meeting` 新增认领；`_finish_without_extraction` 排下一次；`_reset_state` 清 `auto_retry_at`；`_claim_rerun` 清零 `auto_retry_count`。间隔常量放本模块。
+  - `meeting_pipeline_service`：`_claim_meeting` 新增认领；`_finish_without_extraction` 排下一次；`_reset_state` 清 `auto_retry_at`；`_claim_rerun` 清零 `auto_retry_count`。间隔常量与取下次时间放 `fireflies/domain/enums.py`，与 `extraction_service` 共用。
   - 识别结果 DTO 带出「卡住会议的失败是不是模型调用报错」。
   - `extraction_service`：`_void` / `_persist_void` 排下一次，只在 `AUTO`、调用报错时。
   - `meeting_state_repository`：`touch`、`touch_if_unchanged` 清 `auto_retry_at`。
-  - ORM 加两列；迁移 V040、V041。
+  - ORM 加两列；迁移 V040。
 - 单测：
   - 识别、提取因 `LLM_ERROR` 失败时按次数排上（含满 3 次不排）；`INVALID_OUTPUT`、Start Extraction、F1 / F3 作废、GS → 创始人的 P8 失败不排。
   - 认领：到期的认领并加 1；未到期、已置空的当重复消息删掉。

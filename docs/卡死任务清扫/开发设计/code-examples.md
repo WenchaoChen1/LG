@@ -221,40 +221,6 @@ CREATE INDEX IF NOT EXISTS idx_ai_ff_meeting_state_auto_retry
     ON ai_ff_meeting_state (auto_retry_at) WHERE auto_retry_at IS NOT NULL;
 ```
 
-### 2.4 Python `sql/migrations/business/V041__sprint124_fireflies_auto_retry_backfill.sql`（F8）
-
-Python 发版之后执行（旧代码不会在人工操作时清空 `auto_retry_at`），可重跑。执行前先把 `UPDATE … SET` 换成 `SELECT s.meeting_id, s.title, last.event_type, last.created_at` 核对场数。
-
-```sql
--- 已有的失败会议补 auto_retry_at：最近一条审计就是模型调用报错的识别失败或自动提取作废
--- （之后没有任何审计 = 没人动过），在最近 30 天内；会议仍是 DONE、还没排过
-UPDATE ai_ff_meeting_state s
-SET auto_retry_at = now(), updated_by = '1'
-FROM (
-  SELECT DISTINCT ON (a.meeting_id) a.meeting_id, a.event_type, a.after_value, a.created_at
-  FROM ai_ff_audit_log a
-  WHERE a.meeting_id IS NOT NULL
-  ORDER BY a.meeting_id, a.created_at DESC
-) last
-WHERE last.meeting_id = s.meeting_id
-  AND last.created_at >= now() - interval '30 days'
-  AND (
-        -- 识别失败卡住会议（阻断原因含识别结论；#Q101 落地后 GS → 创始人的 P8 失败不进阻断原因），失败的调用里有 LLM_ERROR
-        (last.event_type = 'IDENTIFY'
-         AND last.after_value->>'identification_result' IN ('QUALITY_CHECK_FAILED', 'ATTENDEE_INFERENCE_FAILED')
-         AND (last.after_value->'blocked_reasons') ? (last.after_value->>'identification_result')
-         AND (last.after_value->'calls')::text LIKE '%"LLM_ERROR"%')
-        -- 自动提取作废，原因是某个提示词或摘要压缩因 LLM_ERROR 最终失败
-     OR (last.event_type = 'EXTRACT'
-         AND last.after_value->>'trigger' = 'AUTO'
-         AND last.after_value->>'outcome' = 'VOIDED'
-         AND last.after_value->>'voidReason' LIKE '%(LLM_ERROR)')
-      )
-  AND s.processing_stage = 'DONE'
-  AND s.auto_retry_count = 0
-  AND s.auto_retry_at IS NULL;
-```
-
 ## 3. 消息与手动触发
 
 ```jsonc
