@@ -124,7 +124,6 @@ LIMIT 10;
 UPDATE ai_ff_meeting_state
 SET auto_retry_count = auto_retry_count + 1,
     auto_retry_at = NULL,
-    processing_stage = 'IDENTIFYING',
     processing_started_at = :new_started_at,
     updated_by = '1'
 WHERE meeting_id = :meeting_id
