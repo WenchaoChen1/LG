@@ -8,7 +8,7 @@
 
 FI 板块里，比率、百分比、金额三类数字用同一套写法。同一个指标在页面、图表、导出里看到的必须一样。
 
-这套写法以 Financial Statements 查看模式为准。Financial Statements 已经是 K/M 缩写、负数括号标红，其他地方向它看齐。
+这套写法以 Financial Statements 查看模式为准。Financial Statements 已经是 K/M 缩写、负数括号标红，其他地方向它看齐。本文没有单独写到的显示细节，一律向 Financial Statements 靠齐。
 
 ## 1. 格式规则
 
@@ -22,7 +22,7 @@ FI 板块里，比率、百分比、金额三类数字用同一套写法。同�
 | 绝对值 < 1,000 | 不缩写，加千分位，保留 2 位小数 | 999 → `$999.00`；50 → `$50.00` |
 | 进位到 1000 | 升一级单位 | 999,950 → `$1.0M`（现在显示成 `$1000.0K`，这次修掉）；999,950,000 → `$1.0B` |
 | 符号位置 | 货币符号在前，不加空格 | `$1.2M`，不写 `$ 1.2M` |
-| 悬停 | 现在已有"缩写数字悬停看完整金额"的地方保持：Financial Statements 查看模式、Portfolio list、Company overview 的 Growth / Cash 数字、组合级 Benchmarking 明细表。悬停里是 2 位小数的完整金额，负数同样加括号。图表悬浮框和公司级 Benchmarking 的悬停提示本身就是显示数值的地方，按缩写显示（见 2.8–2.10） | `$1.2M` 悬停显示 `$1,234,567.89` |
+| 悬停 | 现在已有"缩写数字悬停看完整金额"的地方保持：Financial Statements 查看模式、Portfolio list、Company overview 的 Growth / Cash 数字、组合级 Benchmarking 明细表、公司级 Benchmarking 的数值行。Company overview 改成缩写的金额新增悬停（见 2.3）。悬停里是 2 位小数的完整金额，负数同样加括号。图表悬浮框和公司级 Benchmarking 的悬停提示本身就是显示数值的地方，按缩写显示（见 2.8–2.10） | `$1.2M` 悬停显示 `$1,234,567.89` |
 
 ### 1.2 百分比
 
@@ -50,16 +50,17 @@ Financial Statements 的四个百分比行（Gross Margin、Net Profit Margin、
 ### 1.4 负数
 
 - 金额、百分比、比率、普通数字，负数一律加括号，括号和数字一起标红。
-- 红色统一用 `#DA5858`。FI Overview、Company overview 现在用的 `#D01D1D` 一起换掉，Rule of 40 大数字例外（见 2.3、2.6）。
+- 红色统一用 `#DA5858`。FI Overview、Company overview 现在用的 `#D01D1D` 一起换掉。例外是按状态着色的两处：Rule of 40 大数字（见 2.3、2.6），和 Company overview / Company Report PDF 的收入增长标签（保留标签自己的状态色，负数只加括号；取整后为 `0%` 时隐藏标签）。
 - 货币符号放在括号里面：`($340.0K)`，不写 `$(340.0K)` 或 `$-340.0K`。
 - 预测数据是紫色字（`#833ACE`）。负数时红色优先，系统预测的魔杖图标仍是紫色。
-- AI chatbot 的文字回答不标红，只加括号（见 2.12）。
+- 取整后为 0 的负金额、负比率：和 Financial Statements 现在一致，照负数处理，显示红色 `($0.00)`、`(0.00×)`。负百分比取整后为 0 时显示 `0%`（见 1.2），Financial Statements 也是这样。接口已经取整成 `"-0.00"` 的字符串（如 Growth / Cash 接口）按 0 处理，显示 `$0.00`、`0.00×`，和 Java、Python 的格式化一致。
+- AI chatbot 的文字回答和 Ask Goldie 聊天图表不标红，只加括号（见 2.11、2.12）。
 
 ### 1.5 零值和空值
 
 保持现在的写法，不统一：原来显示 `0` 的还是 `0`，`0.00` 还是 `0.00`，`$0` 还是 `$0`；`N/A`、`-`、`—` 也不变。
 
-例外只有一条：SER 原来显示 `$0.00` 的地方改成 `0.00×`（见 1.3）。
+例外只有一条：SER、D/A 原来显示 `$0.00` 的地方改成 `0.00×`（见 1.3）。D/A 在总资产为 0 时也是 0，同样显示 `0.00×`。另一处：Portfolio list 导出里金额为 0 原来显示 `$0`，页面显示 `$0.00`，统一成 `$0.00`（导出跟页面，2026-12-15 定）。Company overview 的 Sales Forecast 为 0 时原来不显示，改成 `$0.00`；Revenue growth 取整后为 `0%` 时隐藏增长标签（和 Company Report PDF 一致）。
 
 ### 1.6 货币符号
 
@@ -89,6 +90,7 @@ Financial Statements 的四个百分比行（Gross Margin、Net Profit Margin、
 | 12.5 | 百分比 | `13%` | 默认 |
 | -12.5 | 百分比 | `(13%)` | `#DA5858` |
 | -0.4 | 百分比 | `0%` | 默认 |
+| -0.004 | 货币 | `($0.00)` | `#DA5858` |
 | 1.234 | 比率 | `1.23×` | 默认 |
 | -0.5 | 比率 | `(0.50×)` | `#DA5858` |
 | 1234.56 | 比率 | `1,234.56×` | 默认 |
@@ -106,7 +108,7 @@ Financial Statements 的四个百分比行（Gross Margin、Net Profit Margin、
 
 ### 2.2 Portfolio list 导出（PDF / PNG）
 
-导出由 Java 后端用模板生成。前端的 `companyTableExport.tsx` 没有调用方，不改。
+导出由 Java 后端用模板生成。前端的 `companyTableExport.tsx` 只挂在页面上一个用户看不到的位置，不参与导出，不改。
 
 - 每一列都和 2.1 的页面写法一致：金额 1 位小数缩写，负数括号标红，SER 加 `×`。
 - Delta AR 去掉重复的 `%`：现在显示 `-99%%`，因为数据里已经带了 `%`，模板又拼了一个。改完显示 `(99%)`。
@@ -114,7 +116,7 @@ Financial Statements 的四个百分比行（Gross Margin、Net Profit Margin、
 
 ### 2.3 Company overview 页面
 
-- Revenue 三张卡、Sales Forecast、R&D、Gross Margin 等金额：从完整金额改成 K/M 缩写。要不要加悬停看完整金额，见第 7 节待确认第 6 条。
+- Revenue 三张卡、Sales Forecast、R&D、Gross Margin 等金额：从完整金额改成 K/M 缩写，新增悬停看完整金额，和同页 Growth / Cash 的缩写数字一致。
 - Revenue growth：`22.6%` → `23%`。
 - Net Profit Margin：负数加括号标红。现在代码专门把它排除了，这次去掉这个例外。
 - 负数红色：Growth、Cash 两块里的负数从 `#D01D1D` 换成 `#DA5858`。Rule of 40 大数字除外。
@@ -126,6 +128,8 @@ Financial Statements 的四个百分比行（Gross Margin、Net Profit Margin、
   - 这个数字不用 `#DA5858`，是"负数统一红色"的唯一例外。
   - `-0%` 改成 `0%`。
   - 旁边的状态标签和图标不变。
+- R&D Cost 下方的标签（后端返回的 `20% of MRR`）：负数由后端写成 `(20%) of MRR`，页面把括号里的部分标红。
+- Forecast Metrics 弹框的 Accuracy、Stability：取整，负数红色加括号，和 Performance 的 Sales Forecast Metrics 一致。
 
 ### 2.4 Company Report PDF（Export Company Report）
 
@@ -136,6 +140,8 @@ PDF 里没有页面上的 Growth、Cash 两块，只有财务表格和几张指�
 - Monthly Runway：去掉误加的 `$`。原因是行定义把它标成了货币（见 3.2）。
 - Revenue growth：去掉前面的 `+` 号。
 - SER 标签改成 `S&M spend per $1 of new MRR`。
+- 货币符号：金额是按当前用户的 "Convert all currencies to USD" 开关折算的，符号也按同一个开关取，打开时为 `$`（原来固定取公司币种）。
+- R&D Cost 下方的标签：负数显示红色 `(20%) of MRR`，和页面用同一个后端文本。
 
 财务表格的格式函数和季度 Benchmark 报告共用，改一处两份 PDF 都会变。
 
@@ -197,7 +203,7 @@ PDF 里没有页面上的 Growth、Cash 两块，只有财务表格和几张指�
 | Y 轴刻度 | `$1,200,000.00` → `$1.2M`；负数 `$-200,000.00` → 红色 `($200.0K)` | `-10%` → 红色 `(10%)` | `$1.50` → `1.50×` |
 | 悬浮框数值 | `$1,234,567.89` → `$1.2M`；`$-340,123.45` → 红色 `($340.1K)`；<1000 不变 | `45.23%` → `45%`；`-12.5%` → 红色 `(13%)` | `$1.23` → `1.23×`；负数红色 `(0.50×)` |
 | 置信区间 p05 / p50 / p95 | 同悬浮框 | 同悬浮框 | 同悬浮框 |
-| 缺数据月份的红色 0 标签 | 不变（`$0.00`） | 不变（`0%`） | `$0.00` → `0.00×`，颜色不变 |
+| 缺数据月份的红色标签和悬浮框 | 不变（`$0.00`） | 不变（`0%`） | `$0.00` → `0.00×`，颜色不变 |
 
 另外三点：
 
@@ -244,6 +250,7 @@ chatbot 回答里的图表由前端画，现在比率写成 `x`、负数金额�
 
 - Y 轴刻度和悬浮框：金额 K/M 缩写，负数加括号；百分比取整，只带一个 `%`；比率 2 位小数加 `×`。
 - 符号仍是 `$`。
+- 不标红：聊天里的图表做不到页面那样的配色，只给负数标红会很突兀。
 
 ### 2.12 AI chatbot 回答（Python 提示词和工具）
 
@@ -261,6 +268,11 @@ chatbot 输出的是 Markdown，不做红色要求，只做括号和 `×`。SER�
 - **单测**：检查提示词规则的 1 条测试要重写；Benchmark 工具的测试有 4 处要改。
 - **版本号**：提示词原地改，不升版本号。回答是给人看的，不算接口格式变化。
 - **影响**：发版后提示词缓存会失效一次。老会话里有旧写法，模型短期内可能新旧混用。
+- **取数工具的取整**：`get_financials` 交给模型前的两位小数取整，改成和页面一样的逢五进一。
+
+### 2.13 Benchmark 邮件
+
+邮件里的指标数值原来是旧写法（SER 不带单位，负数 `-$1,234.56`）。改用后端共用的 FI 格式方法：金额缩写、负数加括号、百分比取整、SER 写成 `×`；邮件模板支持内联颜色的话负数标红 `#DA5858`。Runway 和空值不变。
 
 ## 3. 后端数据和文案修正
 
@@ -304,7 +316,7 @@ SER 的公式是 (S&M Expenses + S&M Payroll) / New MRR LTM。原文写的 "repr
 
 ### 3.5 Portfolio list 的金额缩写字段
 
-Portfolio list 的金额缩写串（ARR、Cash、AR、Long-Term Debt、Burn Rate）是后端拼的，现在保留 2 位小数。按规则改成 1 位，页面和导出共用。
+Portfolio list 的金额缩写串（ARR、Cash、AR、Long-Term Debt、Burn Rate）是后端拼的，原来保留 2 位小数，已按规则改成 1 位。开发后页面和导出都改成直接用原始数值格式化，这几个串已经没有读取方，记在 Java 待优化项里以后删。
 
 ## 4. 接口和跨项目影响
 
@@ -314,8 +326,9 @@ Portfolio list 的金额缩写串（ARR、Cash、AR、Long-Term Debt、Burn Rate
   - 编辑快照里的 D/A 从 `45%` 变成 `0.45`。
   - 行定义里 SER、D/A、Monthly Runway 的单位值。
   - SER 的说明文案和标签。
-- **Python**：功能不受影响。Python 不调用上面这些接口。和 Python 共用的只有 `/portfolio-benchmark/trend`，它返回原始数值，这次不动。Python 侧只改提示词、工具说明和工具自己拼的格式（见 2.12）。
-- **上线顺序**：Java 的 D/A 修正必须先于前端上线，或者一起上线，否则前端会显示 `45.00×`。Python 提示词可以单独上线，最好和前端同一版，这样 chatbot 回答和页面写法一致。
+  - Company overview 接口里 R&D Cost 的标签文本：负数从 `-20% of MRR` 变成 `(20%) of MRR`。
+- **Python**：功能不受影响。Python 会调 `/invite/portfolio`，但不读这次变了值的那几个字段。和 Python 共用的 `/portfolio-benchmark/trend` 返回原始数值，这次不动。Python 侧只改提示词、工具说明和工具自己拼的格式（见 2.12）。
+- **上线顺序**：Web 和 Java 必须同一版上线。只上 Web：编辑保存过的月份 D/A 会显示成 `45.00×`，SER 标签和提示还是旧文案，导出还是旧格式。只上 Java：编辑快照里 SER、D/A 两行会显示成不带单位的数字，导出和 PDF 比页面先变。Python 提示词可以单独上线，最好和前端同一版，这样 chatbot 回答和页面写法一致。
 
 ## 5. 悬浮框底色
 
@@ -343,25 +356,22 @@ Portfolio list 的金额缩写串（ARR、Cash、AR、Long-Term Debt、Burn Rate
 - Financial Statements 编辑时的输入框。
 - Financial Statements 锁定规则：Edit Financial Actuals 只开放当月之前的月份，这是正确的。
 - Runway 月数的写法。
-- 零值和空值的写法。
+- 零值和空值的写法。Performance 缺数据的月份仍显示 `$0.00` / `0%`（SER 只换单位）；缺数据显示 0 还是 `N/A`，后续另开任务统一。
 - Benchmarking 的雷达图和趋势线（只画百分位 P0–P100，不是 FI 数值）。
 - Health Score 的评分条。
 - Investments 列表的 CSV / XLS 导出（内容是投资记录，不是 FI 指标）。FI 没有 Excel 导出。
-- 前端 `companyTableExport.tsx`：没有调用方，用户看不到，不改。
+- 前端 `companyTableExport.tsx`：只挂在用户看不到的位置，不参与导出，不改。
 - chatbot 文字回答不标红。
 - 已经上传的季度 Benchmark 报告不重新生成。
 - 没有页面入口的 QBO 原始报表下载接口：已记到 Java 待优化项，另行清理。
 
-## 7. 待确认
+## 7. 开发中查清的三个问题
 
-以下几点调研时没有定，开发设计前要确认：
+需求方的口径都已确定。下面三个技术问题在开发中查清了：
 
-1. **Ask Goldie 图表的负数要不要标红**：已定"一起改"，但没有单独说颜色。推荐和 Performance 一样标红。
-2. **金额、比率四舍五入后为 0 的负数**：如 -0.004 会显示成 `($0.00)`。已定的只有百分比（`0%`、不加括号）。推荐金额和比率同样处理。
-3. **Portfolio list 导出怎么拿到币种**：现在导出时没有币种信息，模板写死 `$`。导出的数据是否已按 "Convert all currencies to USD" 折算、符号从哪里取，开发设计时查清。
-4. **Benchmarking 接口里后端拼好的格式化文本**（如 `$-1,234.56`、`2.50`）：前端改成按原始数值格式化。后端这个字段要不要同步改，开发设计时定；要改的话先确认有没有其他调用方读它。
-5. **标准化相关代码仍把 D/A、SER 当金额**：开发设计时确认是否影响显示，影响才改。
-6. **Company overview 新缩写的金额要不要加悬停**：Revenue 三张卡、Sales Forecast、R&D、Gross Margin 现在显示完整金额，改成缩写后看不到完整数字。同一页 Growth / Cash 的缩写数字已经能悬停看完整金额。推荐加上，和同页一致。
+1. **Portfolio list 导出怎么拿到币种**：导出和页面用同一份数据，后端已经按 "Convert all currencies to USD" 选好每家公司的数据行，行里带币种。导出的货币符号就取这一行的币种。
+2. **Benchmarking 接口里后端拼好的格式化文本**：后端不改。前端两级 Benchmarking 都改成用原始数值格式化，这个文本只在 Runway 和空值时用来兜底。Java 其他代码和 Python 都不读它。
+3. **标准化相关代码仍把 D/A、SER 当金额**：只影响 Normalization Tracing 页的显示，不在 FI 范围内，没改。
 
 ## 附录：涉及位置
 
@@ -380,8 +390,8 @@ Portfolio list 的金额缩写串（ARR、Cash、AR、Long-Term Debt、Burn Rate
 - `utils/enum.ts`：growthTip。
 - `pages/portfolioCompanies/general/companyTable.tsx`：Portfolio list 页面。
 - `pages/financial/histories/lineChartsInterval.tsx`、`lineCharts.tsx`、`salesEfficiencyRatio.tsx`：Performance 图表。
-- `pages/financial/benchmark/utils.ts`、`components/OverallScoreBar.tsx`、`components/MetricPercentileBar.tsx`：公司级 Benchmarking。
-- `pages/portfolioCompanies/Benchmarking/utils.ts`、`components/SnapshotTable.tsx`、`components/TrendChartCard.tsx`：组合级 Benchmarking。
+- `pages/financial/benchmark/components/OverallScoreBar.tsx`、`components/MetricPercentileBar.tsx`、`services/api/companyFinance/benchmarkAdapters.ts`：公司级 Benchmarking。
+- `pages/portfolioCompanies/Benchmarking/components/SnapshotTable.tsx`、`components/TrendChartCard.tsx`：组合级 Benchmarking。两级 Benchmarking 共用的指标格式函数 `formatBenchmarkMetric` 在 `utils/utils.ts`。
 - `services/api/benchmark/portfolioBenchmarkService.ts`：趋势图数值格式（SER 被当成金额）。
 - `pages/devSupport/chat/utils/charts/shared.ts`：Ask Goldie 图表。
 
@@ -397,7 +407,7 @@ Portfolio list 的金额缩写串（ARR、Cash、AR、Long-Term Debt、Burn Rate
 - `java/.../web/fi/service/FinancialOverviewServiceImpl.java`：FI Overview 提示、SER 标签。
 - `java/.../web/fi/service/FinancialSummaryServiceImpl.java`：健康分指标提示、Rule of 40 阈值。
 - `java/.../web/fi/util/NumberParseUtil.java`：Benchmarking 格式化文本。
-- `java/.../web/fi/enums/NormalizationMetricEnum.java`：仍把 D/A、SER 当金额（待确认第 5 条）。
+- `java/.../web/fi/enums/NormalizationMetricEnum.java`：仍把 D/A、SER 当金额（第 7 节第 3 条）。
 
 **Python（`python/CIOaas-python/`）**
 
