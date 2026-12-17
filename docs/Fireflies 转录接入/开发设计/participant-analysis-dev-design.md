@@ -81,7 +81,7 @@ Meetings 可能大于 Pending + Passed + Invalid，差的是：首轮还在处�
    - Organization：组织树下拉（同 Portfolio Companies 首页右上角那棵树，数据是登录用户看得到的组织，存量接口 `findByTree`），默认全部展开，可按名称搜索、可清空；必选，进页面不默认选中（统计是整租户现算，不一进来就对树根算一遍）。
    - Email 搜索框（邮箱或域名的一段，不分大小写）。
    - Maintained 下拉：`All`（默认）/ `Unmaintained (n)` / `Maintained (n)`，括号里是该租户各自的邮箱数。
-3. 表格 + 分页：已维护与未维护的邮箱在同一张表里（原先分两个 Tab，用户决定 2026-12-01 合并）。分页条同 Fireflies Management 的 Summary Records 列表（用户决定 2026-12-01）：左边范围与总数 `1 - 10 of 336 items`，中间页码，右边每页条数；默认每页 50，可选 10 / 20 / 50，不带输入页码跳转。每行最左边有展开按钮，见下「展开行」。
+3. 表格 + 分页：已维护与未维护的邮箱在同一张表里（原先分两个 Tab，用户决定 2026-12-01 合并）。分页条同 Fireflies Management 的 Summary Records 列表（用户决定 2026-12-01）：左边范围与总数 `1 - 20 of 336 items`，中间页码，右边每页条数；默认每页 20，可选 20 / 50 / 100（2026-12-17 devSupport 分页统一），不带输入页码跳转。每行最左边有展开按钮，见下「展开行」。
 
 表格列：
 
@@ -106,7 +106,7 @@ Meetings 可能大于 Pending + Passed + Invalid，差的是：首轮还在处�
 - 第一次展开才请求，带加载中状态；收起再展开不重新请求。
 - 翻页、换每页条数、换排序、搜索、换筛选、换租户后，展开的行全部收起。换每页条数、排序、搜索、筛选、租户都回到第 1 页。
 - 请求失败在展开区内显示错误和 Retry，不影响外层表格。
-- 展开区自己分页：每页 10 场，会议时间从新到旧，右下角小号页码和总场数；不超过一页不显示页码。
+- 展开区自己分页：默认每页 20 场，可选 20 / 50 / 100（2026-12-17 devSupport 分页统一），会议时间从新到旧，右下角小号页码和总场数；不超过 20 场不显示分页条。
 
 展开区的列：
 
@@ -136,7 +136,7 @@ Status 是会议本身的状态，和外层的数字不是一一对应：外层 
 | `keyword` | string | 可空；邮箱包含这段文字（不分大小写） |
 | `sortBy` | string | `PENDING`（默认）/ `TOTAL` / `TO_IDENTIFY` / `TO_CONFIRM_EXPERT` / `PASSED` / `INVALID` |
 | `sortOrder` | string | `DESC`（默认）/ `ASC` |
-| `page` / `pageSize` | int | 默认 1 / 50，`pageSize` 上限 200（页面只用 10 / 20 / 50，总是带上） |
+| `page` / `pageSize` | int | 默认 1 / 50，`pageSize` 上限 200（页面只用 20 / 50 / 100，总是带上） |
 
 **响应** `data`：
 
@@ -163,7 +163,7 @@ Status 是会议本身的状态，和外层的数字不是一一对应：外层 
 |---|---|---|
 | `organizationId` | string | 页面总会传；为空取会话租户 |
 | `email` | string | 必填；受邀邮箱，服务端去空白、转小写后按整个邮箱匹配 |
-| `page` / `pageSize` | int | 默认 1 / 10，`pageSize` 上限 50 |
+| `page` / `pageSize` | int | 默认 1 / 10，`pageSize` 上限 100（页面默认 20，可选 20 / 50 / 100，总是带上） |
 
 **响应** `data`：
 
@@ -255,7 +255,7 @@ Status 是会议本身的状态，和外层的数字不是一一对应：外层 
 | Python | 以上三份（API-D3） | 会议从新到旧、各种状态的判定、Passed 不带 Pending 原因、邮箱去空白转小写、分页、租户与权限；两个新查询的条件与排序 |
 | Web | `firefliesService.test.ts` | `listParticipantAnalysis`、`listParticipantMeetings` 的参数与失败抛错 |
 | Web | `participantAnalysis/hooks/useParticipantMeetings.test.tsx`、`utils/participantMeetings.test.ts` | 展开区的请求、翻页、失败重试、丢弃过期响应；状态文字与标题链接 |
-| Web | `participantAnalysis/hooks/useParticipantAnalysis.test.tsx` | 换租户、换筛选、搜索、换排序、翻页、换每页条数后展开的行全部收起；默认不带 `maintained`、每页 50；Maintained 下拉三个选项各自发出的 `maintained`；换每页条数回到第 1 页 |
+| Web | `participantAnalysis/hooks/useParticipantAnalysis.test.tsx` | 换租户、换筛选、搜索、换排序、翻页、换每页条数后展开的行全部收起；默认不带 `maintained`、每页 20；Maintained 下拉三个选项各自发出的 `maintained`；换每页条数回到第 1 页 |
 | Web | `fireflies/components/OrganizationTreeSelect.test.tsx` | 用真的 antd 组件：打开即全部展开；按名称搜索、清空搜索后仍全部展开；点选回调组织 id、清空回调 undefined；组织树还在取时点不开 |
 
 ## 7. 不做
