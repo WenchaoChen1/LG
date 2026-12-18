@@ -289,8 +289,9 @@ Automatic 模式下，系统所有财务功能的数据来源都是 QBO 表。�
 
 ### 8.3 每日快照
 
-- 定时任务 `SaveCompanyQuickbooksDataEveryday`，`cron(0 2 * * ? *)`，按公司币种和 USD 各算一次。
-- 内容：健康分和排名、ARR、Rule of 40、毛利率、现金、Burn、Runway 等，写入 `company_quickbooks_data`。
+- 公司数据变化后几秒内由快照刷新队列重算这家公司（2026-12 起，见 `docs/sprint125/FI 格式统一/设计/one-concept-one-score-design.md`）；QBO 同步成功也会触发。
+- 夜间兜底：01:00 的 DI 全量重算逐家触发刷新，定时任务 `SaveCompanyQuickbooksDataEveryday`（`cron(0 2 * * ? *)`）再把所有公司放进刷新队列。
+- 每家公司写两行：公司币种一行、USD 一行。内容：健康分和排名、ARR、Rule of 40、毛利率、现金、Burn、Runway 等，写入 `company_quickbooks_data`。
 - 使用方：Portfolio Companies 列表、ERL 默认期间。
 - **不调 QBO**，只读已入库的数据。
 
@@ -314,7 +315,7 @@ Automatic 模式下，系统所有财务功能的数据来源都是 QBO 表。�
 | `quickbooks_profit_and_loss_log` / `quickbooks_balance_sheet_log` | 带 `pull_time` 的拉取记录，用于"最近同步时间"和"是否有数据"判断 | 追加后只保留最新 batch |
 | `quickbooks_close_date` | 账本关账日期 | 追加后只保留最新 batch |
 | `quickbooks_logs` | 全链路操作日志，供 QBO Log 页面（`/companyQuickbooks/qboLogPage`）查看 | 追加 |
-| `company_quickbooks_data` | 每日 KPI 快照（§8.3） | 每日重算 |
+| `company_quickbooks_data` | KPI 快照（§8.3） | 数据变化时重算，夜间全量兜底 |
 
 DDL：Java 仓库 `deploy/upgrade_doc/sprint107/`（`V1__qbo_pg_tables.sql` 等）。
 

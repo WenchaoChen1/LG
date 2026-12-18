@@ -1095,7 +1095,7 @@ level 4/5 的题 从未解锁 → 不下发、不落答案行
 | 项 | 取值 |
 |------|------|
 | **缺省期次** | **该公司 closed month 所在的季度** |
-| **closed month 从哪来** | **读 FI 每日 KPI 快照 `company_quickbooks_data.last_updated`** —— 与 portfolio General 页的 Last Financial Month 同一个值；定时任务 `SaveCompanyQuickbooksDataEveryday` 每天 02:00 UTC 按 Manual / Automatic 口径从 actuals 算出，新录入的 actuals **次日**生效；按公司取最新写入的一行、不分币种；FI `ColleagueCompanyService#findLastFinancialMonths` 一次 `IN` 查询。**ERL 复用 FI 既有服务，自己不算、不复制一份规则**（§3 架构） |
+| **closed month 从哪来** | **读 FI 的 KPI 快照 `company_quickbooks_data.last_updated`** —— 与 portfolio General 页的 Last Financial Month 同一个值；按 Manual / Automatic 口径从 actuals 算出，公司数据变化后几秒内由快照刷新队列重算、夜间再全量兜底（2026-12 起，见 FI 格式统一 1.3 设计；之前每天 02:00 才算，新录入的 actuals 次日生效）；按公司取最新写入的一行、不分币种；FI `ColleagueCompanyService#findLastFinancialMonths` 一次 `IN` 查询。**ERL 复用 FI 既有服务，自己不算、不复制一份规则**（§3 架构） |
 | **季度换算** | closed month → 所属自然季度，形如 `2026Q2`（`2026-04` ~ `2026-06` → `2026Q2`） |
 | **该季度两端均无提交** | **空态**（§9 的空态文案），**明确不回退到更早期次** |
 | **closed month 取不到**（还没有快照 / 最新快照无月份 / FI 侧抛异常 / 月份格式坏） | **回退当前自然季度**（`YYYYQn`，**按 UTC 算** —— 即 `ErlPeriodService.currentPeriod()`）；FI 侧抛异常、月份格式坏打 WARN（`companyId` + 原因），还没有快照 / 快照无月份只打 DEBUG。⚠️ **例外**：`companyId` 为空时仍返回 `null`（连公司都没有，给季度只是凭空造上下文；五个调用方都先经 `ErlAccessService#resolveCompanyId`，拿不到即抛，该分支只是防御） |
