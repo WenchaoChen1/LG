@@ -22,6 +22,9 @@
 >    - **前端**：chatMessages 的级联 Select 改 `mode="multiple"`；chatManage/chatAnalytics 从单选 `DirectorySelect` 换成 filter-options 级联多选下拉；`useManageFilterOptions` + `toFilterSelectOptions` 提升到 `_shared/` 三页复用。多选下拉高度随 tag 自适应（`FilterField` 已加 `min-height`）。
 >    - 下游失效自动清空逻辑（上游变→下游选中项不在新候选里则剔除）对数组逐项过滤。
 
+> **修订记录（2026-12-18 devSupport 走查，Users 表改服务端分页，已实施）**：
+> 8. 新增 `GET /api/ai/chat/manage/analytics/users`：筛选参数同 `/manage/analytics`（四维度 CSV + dateFrom/dateTo，缺省近 30 天），另加 `page`（≥1）、`pageSize`（默认 20，≤100），返回 `{total, items}`，行结构同原 byUser；排序 turnCount 降序、同数按用户 ID 升序（翻页稳定）。`/manage/analytics` **不再返回 byUser**（以下 §4、§5 中 byUser 全量与"客户端分页"的描述以此为准）。仓储禁 JOIN，service 只跑 byUser 需要的三条查询（维度圈定、`count_user_turns_by_thread`、`find_by_ids`）后内存组装再切页，`total` 与 overview.activeUserCount 同口径。前端 Users 表按页取数（默认每页 20，可选 20/50/100），页码在 `useChatAnalyticsUsers` 里管：用户表相关筛选一变同步回第 1 页，切时序粒度不重拉。发版须 Python 先于或与 Web 同时上线。
+
 ---
 
 ## 1. 背景与目标
