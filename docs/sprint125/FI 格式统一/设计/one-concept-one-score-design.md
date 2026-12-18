@@ -107,7 +107,7 @@ Portfolio 列表的 Company Score 和 FI 指标改成实时更新（秒级到分
 | Financial Health Score 配置（指标权重） | 所有公司 | 分钟级 |
 | DI 评分配置（`saveScoreConfiguration`） | 所有公司。这个接口目前会把配置写到所有组织（台账已记为 P0），所以也按所有公司刷新 | 分钟级 |
 
-所有公司一起放进队列，照样合并、按并发上限逐家算。
+事务提交后查一次所有未删除的公司，整批放进队列，照样合并、按并发上限逐家算。Financial Health Score 的保存接口同时保存 FI 等级和指标权重，所以只改等级也会全量刷新一次，结果不变，频率很低，接受。
 
 ### 4.4 靠夜间任务兜底
 
@@ -120,28 +120,42 @@ Portfolio 列表的 Company Score 和 FI 指标改成实时更新（秒级到分
 | 漏掉的触发点 | 到当晚 01:00 |
 | Redis 暂时不可用时没排上队的刷新 | 到当晚 01:00 |
 
-02:00 的任务本身不会因为一次重启就多等一天：它由 EventBridge 定时往 SQS 发消息，服务没起来时消息留在队列里，处理到一半重启时消息会重新投递（最多 3 次）。改成往 Redis 队列里放之后，放完消息就确认，后面的重算由 Redis 队列保证不丢。
+02:00 的任务本身不会因为一次重启或出错就多等一天：它由 EventBridge 定时往 SQS 发消息，服务没起来时消息留在队列里；处理到一半重启，或者查公司列表、往 Redis 放公司时出错，消息都会重新投递（最多 3 次）。放进 Redis 队列之后才确认消息，后面的重算由 Redis 队列保证不丢。
 
 ### 4.5 不加触发的
 
 | 情况 | 原因 |
 |---|---|
-| FI 等级配置 `finance_score_level` | 只影响 FI 自己的等级字母，Company Score 的等级是写死的分段，快照里没有字段会变 |
+| FI 等级配置 `finance_score_level` | 只影响 FI 自己的等级字母，Company Score 的等级是写死的分段，快照里没有字段会变。但它和指标权重在同一个保存接口里，实际会随权重一起触发全量刷新（见 4.3） |
 | 财务数据草稿保存、断开 QBO、会计方法修改、系统预测重建、增长率重建 | 不改变列表和 Overview 用到的数据 |
+| 旧版创始人审核通过（`FinanceManualDataTempServiceImpl#reviewFinanceManualData`） | 自 sprint96 起提交时不再产生待审核数据，已经走不到；真走到了由夜间任务补上 |
+| 通过 `/invite/addWithoutEmail` 新建、没设阶段的公司 | 两边都是 0，不需要刷新 |
 | `score_log` 本身没及时更新的情况 | 例如部分入口在事务提交前就触发算分、KPA 文档删除不触发算分。Overview 和列表读同一份 `score_log`，两边一起滞后，不会对不上。已记 Java 台账 |
 
-不复用现有的 `CloseMonthUpdatedEvent`：它只有 3 个发布点，正式提交、预测、模式切换、占比、公司类型等都不发，草稿保存反而会发。
+不复用现有的 `CloseMonthUpdatedEvent`：它只有 3 个发布点，正式提交、预测、模式切换、占比、公司类型等都不发，草稿保存反而会发。改用新事件 `CompanyScoreInputsChangedEvent`（见 5.1）。
 
 ## 5. 刷新怎么做
 
 ### 5.1 统一入口
 
-所有触发点都调用同一个入口："刷新这家公司的快照"。
+所有刷新都经过同一个入口 `CompanySnapshotRefreshService`："刷新这家公司的快照"（`request`）和"刷新全部未删除公司"（`requestAllCompanies`）。触发点怎么调用它：
 
-- 在事务里调用时，等事务结束、确认已提交后才排队，保证重算读到的是新数据；回滚就不排队；不在事务里调用就直接排队。
-  - 用"事务结束且已提交"而不是"提交后"的回调：有几个触发点本身就写在别的"提交后"回调里（Financial Statements 提交、财务编辑提交、收入确认方式修改），在那里面再登记的"提交后"回调永远不会执行，前面的回调抛异常也会把后面的跳过。
+| 触发点 | 调用方式 |
+|---|---|
+| 各业务域 service 里的触发点（第 4 节表格里的写入口） | 发布事件 `CompanyScoreInputsChangedEvent`（放在 common 模块）：一家公司用 `of(companyId)`，全部公司用 `forAllCompanies()`。fi 的 `CompanyScoreInputsChangedEventListener` 用普通的 `@EventListener`，在发布方的线程里同步转给刷新入口 |
+| 改币种（`CompanyController#currencySet`） | 直接调 `request` |
+| 02:00 定时任务（`ScheduleProcessor`） | 直接调 `enqueueAllCompaniesNow`：出错往外抛，让 SQS 重新投递（见 4.4） |
+
+用事件的原因：发布方分布在 system / di / quickbooks / ai / fi 多个业务域，直接注入 fi 的刷新服务会形成循环依赖（刷新服务依赖 `FinancialSummaryServiceImpl`，后者又依赖 `CompanyService` 等）。按 coding.md §4.1 用事件解耦，不用 `@Lazy`。
+
+入口的规则：
+
+- 在事务里调用时，等事务结束、确认没有回滚后才排队，保证重算读到的是新数据；回滚就不排队；不在事务里调用就直接排队。
+  - 用"事务结束"而不是"提交后"的回调，是防御性的：如果以后有人在别的"提交后"回调里调用，在那里面再登记的"提交后"回调永远不会执行，前面的回调抛异常也会把后面的跳过。
+  - "全部公司"在事务里调用时，公司列表也等事务结束后才查。
 - 只排队，不等待，不增加原接口的耗时。
-- 排队出错只记日志，不往外抛。原业务不能因为刷新失败而失败，例如 QBO 同步不能因此被判失败、重投。
+- 除了 02:00 任务专用的 `enqueueAllCompaniesNow`，排队和查库出错都只记日志，不往外抛。原业务不能因为刷新失败而失败，例如 QBO 同步不能因此被判失败、重投。
+- 刷新过程中调用的方法（补建占比、算分、写快照）都不发布这个事件，不会自己触发自己。
 
 ### 5.2 排队与合并
 
@@ -172,7 +186,7 @@ Portfolio 列表的 Company Score 和 FI 指标改成实时更新（秒级到分
 | 4 | 算分失败：保留旧快照，记错误日志，结束 |
 | 5 | 写快照：本币一行、USD 一行，内容和现在一样。没有财务配置的公司只写分数、等级、颜色和算分公式，模式和指标列为空 |
 
-每天 02:00 的任务不再自己逐家算，改成把所有未删除的公司放进同一个队列，由队列按上面的规则去算。批量配置修改也一样。这样所有重算都经过同一个队列，不会有两处同时写同一家公司。
+每天 02:00 的任务不再自己逐家算，改成一次查出所有未删除公司的 id、整批放进同一个队列，由队列按上面的规则去算。批量配置修改也一样。所有重算都经过同一个队列。
 
 ### 5.4 算分失败怎么判断
 
@@ -190,7 +204,7 @@ Portfolio 列表的 Company Score 和 FI 指标改成实时更新（秒级到分
 ### 5.5 写快照
 
 - 本币行和 USD 行放在同一个事务里写：读的人要么看到旧的两行，要么看到新的两行，不会一新一旧。任一行出错就两行都保留旧值。
-- 写之前先给这家公司加一把数据库锁（PostgreSQL 事务级 advisory lock，事务结束自动释放）。同一家公司同时被算两遍时（滚动部署新旧实例并存、残留的"正在算"被放回、上线前 02:00 任务和改币种还没改走队列），写入会排队，不会插出重复行。
+- 写之前先给这家公司加一把数据库锁（PostgreSQL 事务级 advisory lock，事务结束自动释放）。同一家公司同时被算两遍时（滚动部署新旧实例并存、残留的"正在算"被放回），写入会排队，不会插出重复行。
 
 ## 6. 上线后的表现
 
@@ -243,7 +257,7 @@ Portfolio 列表的 Company Score 和 FI 指标改成实时更新（秒级到分
 ## 8. 上线
 
 - 只改 Java，没有数据库变更，也不改前端。刷新队列用现有的 Redis，不需要新增基础设施。
-- 开发步骤第 1–4 步（算分标记、队列、重算、入口）要和第 5 步（夜间与批量）、第 8 步（含改币种）同一版上线：在那之前，02:00 任务和改币种还是直接重算、不经过队列。
+- 开发步骤第 1–8 步同一版上线：第 1–4 步单独上线时，02:00 任务和改币种还是直接重算、不经过队列。
 - 上线前在生产查一遍"所在组织缺 DI 权重配置"的公司（口径第 14 条的代价）。查出来的公司每次算 DI 都会出错，上线后它们的列表快照会一直停在上线前的值，要先补配置：
 
 ```sql
@@ -268,8 +282,11 @@ Java 代码都在 `java/CIOaas-api/gstdev-cioaas-web` 下。
 
 | 位置 | 说明 |
 |---|---|
-| `FinancialSummaryServiceImpl#refreshCompanySnapshot`、`#saveSnapshot`、`#companyDataEveryday` | 快照的重算和写入 |
-| `CompanySnapshotRefreshService`（`Impl`） | 统一刷新入口、每秒轮询、执行重算 |
+| `FinancialSummaryServiceImpl#refreshCompanySnapshot`、`#saveSnapshot` | 快照的重算和写入（原 `companyDataEveryday` 已删除） |
+| `CompanySnapshotRefreshService`（`Impl`） | 统一刷新入口（`request`、`requestAllCompanies`、02:00 专用的 `enqueueAllCompaniesNow`）、每秒轮询、执行重算 |
+| `gstdev-cioaas-common` 的 `common/event/CompanyScoreInputsChangedEvent` | 触发点发布的事件 |
+| `fi/event/CompanyScoreInputsChangedEventListener` | 收到事件转给刷新入口 |
+| `CompanyService#findAllUndeletedCompanyIds`、`CompanyRepository#findAllIdsByDeletedFalse` | "全部公司"用的公司 id |
 | `fi/infrastructure/redis/CompanySnapshotRefreshQueue` | Redis 刷新队列（排队、取任务、残留放回） |
 | `CompanyQuickbooksDataRepository#lockCompanySnapshot` | 写快照前按公司加的数据库锁 |
 | `AsyncConfig` 的 `snapshotRefreshExecutor` | 重算用的线程池，并发上限 2 |
@@ -286,7 +303,7 @@ Java 代码都在 `java/CIOaas-api/gstdev-cioaas-web` 下。
 | `FinancialSettingServiceImpl#conversionMode`、`#findById`（OAuth 回调）、`#save`（Payroll 比例） | 模式切换、换账户、Payroll |
 | `CompanyServiceImpl#update`（经 `addWithoutEmail`） | 公司类型、所属组织 |
 | `CompanyServiceImpl#setRevenueRecognition` | 收入确认方式 |
-| `CompanyController` 的 `currencySave` | 币种（现有的刷新，改走统一入口） |
+| `CompanyController#currencySet`（接口 `/invite/currencySave`） | 币种（直接调刷新入口） |
 | `CompanyServiceImpl#updateModulesSettings` | 占比、模块开关 |
 | `StageServiceImpl#saveCompanyStage` | 公司阶段 |
 | `FinanceScoreLevelServiceImpl#saveFinanceScoreSetup` | Financial Health Score 配置 |
